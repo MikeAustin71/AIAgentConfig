@@ -1,5 +1,5 @@
 ---
-name: go-copy-methods
+name: go-coding-style-enumerations
 description: Use this skill ONLY when configuring Enumerations in the 'Go' programming language. 
 ---
 
