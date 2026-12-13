@@ -1,0 +1,146 @@
+---
+name: go-coding-style-source-code-comments
+description: Use this skill ONLY when creating or configuring source code comments in the 'Go' programming language.
+---
+
+# go-coding-style-source-code-comments
+
+## Agent Directive
+
+> **MANDATORY**: Source Code Comments are required for all new Functions, Methods, Custom Types, and Interfaces. Explain *What* it is, *Why* it exists, and *Contracts/Assumptions*. Do not explain code line-by-line. <u>DO NOT USE Tabs, when indenting source code comments. Use spaces instead.</u> Each source code comment line must NOT exceed 70-characters. Never bypass these rules.
+
+---
+
+
+
+## Official Go Comments Formatting Specification Documentation Path
+
+**`Official Go Comments Formatting Specification`**: Read or search **`F:\Go_Knowledge\doc_comments\go_doc_comments_spec.md`**
+
+
+
+## Go Doc Comment Formatting Rules
+
+Follow the official specification so `go doc`, `pkgsite`, and IDEs render documentation cleanly:
+
+- **Headings:** Use a single `# ` followed by one space (e.g., `// # Input Parameters`), surrounded by blank `//` lines. Do **not** use underline patterns (`----`) or Markdown subheadings (`##`, `###`).
+- **Lists:** Start list items with `- `, `+ `, `* `, or `1. ` indented with spaces only (no tabs).
+- **Code Blocks:** Indent preformatted code blocks with spaces (never tabs) relative to the surrounding comment text.
+- **Symbol Links:** Wrap exported package symbols in brackets (`[SymbolName]` or `[pkg.SymbolName]`) to generate automatic documentation links.
+- **No Raw Markdown Styling:** Do **not** use `**bold**`, `*italics*`, or backticks (`` `code` ``) inside Go doc comments, as Go renders them as literal characters.
+
+---
+
+## Source Code Comments
+
+### **A. Type & Interface Comments**
+
+Must begin with the Type/Interface name, form a complete sentence, and describe the purpose/behavior.
+
+```go
+// NaturalLogCalculator computes natural logarithms using AGM, Newton,
+// or Taylor numerical methods.
+type NaturalLogCalculator struct { ... }
+```
+
+### **B. Function & Method Comments**
+
+Must follow this exact structure, including explicit `# Input Parameters` and `# Return Parameters` headings. Note that text starts 1-space from the comment mark (`//`) and every comment line stays within 70 characters:
+
+```go
+// NewFromFloatNumStr constructs an immutable DecimalFloat object
+// sized to preserve at least targetFractionalDigits decimal places
+// to the right of the decimal point in the encapsulated big.Float
+// floating point numerical value.
+//
+// The input number string value is padded with a fixed number of
+// trailing '0' fractional digit characters prior to parsing, thereby
+// raising the parsed value's magnitude so that the derived working
+// floating point precision retains the requested number of
+// fractional digits.
+//
+// # Input Parameters
+//
+// floatNumStr string
+// A floating point numeric string value used to construct the
+// returned DecimalFloat object. This number string must include a
+// decimal point ('.') separating integer numerical digits from
+// fractional numerical digits. Number strings which do NOT include a
+// decimal point character will be treated as pure integer numerical
+// values.
+//
+// If 'floatNumStr' is an empty string, an error is returned.
+//
+// targetFractionalDigits uint
+// Number of base-10 fractional digits to be preserved by the
+// constructed Decimal Float object.
+//
+// mode big.RoundingMode
+// Rounding mode applied when the parsed value is rounded to
+// the working precision.
+//
+// # Return Parameters
+//
+// *DecimalFloat
+// Pointer to the newly constructed DecimalFloat object
+// encapsulating the floating point numerical value calculated
+// from the input parameters.
+//
+// error
+// If processing errors are encountered, this returned
+// error object contains a descriptive error message.
+func (df *DecimalFloat) NewFromFloatNumStr(
+	floatNumStr string,
+	targetFractionalDigits uint,
+	mode big.RoundingMode) (*DecimalFloat, error)
+```
+
+### **C. Package Comments**
+
+Every package should have a package comment placed immediately above the `package` clause.
+
+- **Single-file packages:** Put the comment directly above `package <name>` in your main file.
+- **Multi-file packages:** Place the package comment in a dedicated file named `doc.go` (containing only the comment, the `package <name>` line, and any blank `_` imports needed to resolve cross-package doc links) so it is easy to locate.
+- **Naming rule:** Always begin the first sentence with `Package <name>`.
+
+```go
+// Package errpref provides structured error formatting and contextual
+// wrapping utilities for multi-layer applications.
+package errpref
+```
+
+## Source Code Comment Text Line Length
+
+Each line of source comment text **MUST** not exceed 70 characters.
+Lines which exceed 70-characters should be separated at the previous
+word and continued on the next line.
+
+
+
+## Documenting Error Handling Conventions in Source Code Comments
+
+When describing Error Handling in source code comments, it may be necessary or appropriate to notify users of the error handling conventions applied across the entire project.
+
+### Error Handling Conventions
+
+All public and private methods follow the project error-handling
+conventions defined in skill 'go-coding-style-error-handling'
+using configurations created via ***ErrorGenericFactory*** identified as
+\[errpref.ErrorGenericFactory.NewErrorGenericConfig]:
+
+- Nil pointer receivers or arguments produce an
+  [errpref.ErrorInputParameterNilPointer] error via
+  [errpref.ErrorGenericFactory.GetErrorInputParameterNilPointer].
+- Out-of-range input parameters produce an
+  [errpref.ErrorInputParameterOutOfRange] error via
+  [errpref.ErrorGenericFactory.GetErrorInputParameterOutOfRange].
+- Subordinate function errors are wrapped in an
+  [errpref.ErrorFromFunctionCall] error via
+  [errpref.ErrorGenericFactory.GetErrorromFunctionCall].
+- Validation or internal logic failures produce either a wrapped
+  validator error or an [errpref.ErrorNativeToFunction] error via
+  errpref.ErrorGenericFactory.GetErrorNativeToFunction],
+  depending on the method.
+- Methods that return (value, error) pairs, where the value is a
+  bool or string, return the zero value alongside the non-nil error.
+
