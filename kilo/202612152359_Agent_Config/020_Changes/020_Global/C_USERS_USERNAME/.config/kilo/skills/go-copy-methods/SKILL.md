@@ -121,7 +121,7 @@ func (df *DecimalFloat) SetTargetFractionalDigits(targetFractionalDigits uint) e
 
  In this custom type configuration, with ***sync.Mutex*** objects , the solution needed to perform copy operations is provided by four separate public methods: ***CloneNoError()*** , ***CloneOnError()***, **CopyIn()** and ***CopyOut()***. Note that ***CloneNoError()*** is the only one of these four methods that does **not** use locking ***sync.Mutex*** objects.
 
-### The Copy Operations Workhorse - ***cloneInto()***
+## The Copy Operations Workhorse: ***cloneInto()***
 
 All of the public copy operations call a single private helper method configured on a private custom type located in a lower tier source code file. This method is named, ***cloneInto()***.
 
@@ -233,17 +233,33 @@ func (decFloatU060 *decimalFloatUtil060) cloneInto(source *DecimalFloat, dest *D
 
 This particular example of ***cloneInto()*** is located in source code file **`decimalFloat_0006000.go`**, a lower tier source code file. By isolating ***cloneInto()*** as the single method in this source code file, ***cloneInto()*** now has the flexibility to call other helper methods as needed. Other methods could be housed in **`decimalFloat_0006000.go`**, but all methods in that file must not violate the rule against calling helper methods on the same custom type. Such helper methods may only call other helper methods on other types. 
 
+### Key Design Parameters
+
+1. ***cloneInto()*** copy/cloning operations are unique and customized to the design and function of the Parent Type objects on which copy/cloning operations will be performed.
+2. It quite common for ***cloneInto()*** methods to call other private or public helper methods configured on separate custom types and stored in separate source code files.
+3. ***cloneInto()***  never calls other methods on the same custom type in the same source code file. (Reference Skill: go-***coding-style-custom-types-and-methods***).  
+4. Error Handling is performed according to standard **Error Handling Conventions** as outlined in skill ***go-coding-style-error-handling***.
+5. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***.
+6. ***sync.Mutex*** locks are almost never used. ***cloneInto()*** relies on calling public methods to engage ***sync.Mutex*** locks as needed.
+7. If the pointer receiver (***decFloatU060***) is 'nil', ***cloneInto()*** always returns a non 'nil' error.
+
 
 
 ## ***CloneNoError()***
 
-***CloneNoError()*** is the first of the public facing method copy method.  It is distinguished by the fact that it does NOT return an error. If errors are encountered, an invalid type is returned instead, This invalid type can later be evaluated and classified by calling ***IsValid()*** methods.
+***CloneNoError()*** is the first of the public facing method copy method.  It is distinguished by the fact that it does NOT return an error. If errors are encountered, an invalid type is returned instead, This invalid type can later be evaluated and classified by calling ***IsValid()*** methods (Reference Skill: ***go-isvalid-methods***) .
 
-### Key Points
+### Key Design Parameters
 
 1. The ***CloneNoError()*** method is unique in that is does not require, and does not use, locking ***sync.Mutex*** objects. 
 2. The ***CloneNoError()*** method does not return an ***error*** object. If errors are identified, ***CloneNoError()*** returns an invalid version of the cloned object.
-3. ***CloneNoError()*** methods should be configured as shown in the example below:
+3. ***CloneNoError()*** never calls other public methods on the same custom type in the same source code file. (Reference Skill: ***go-coding-style-custom-types-and-methods***)
+4. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill, ***go-coding-style-source-code-comments***.
+5. If the pointer receiver (***df***) is 'nil', ***CloneNoError()*** always returns an invalid version of the cloned object.
+
+
+
+### ***CloneNoError()*** methods should be configured as shown in the example below:
 
 ```go
 // CloneNoError returns a newly created *DecimalFloat object which is
@@ -310,13 +326,20 @@ func (df *DecimalFloat) CloneNoError() *DecimalFloat {
 
 ## CloneOnError()
 
-### Key Points
+### Key Design Parameters
 
 1. ***CloneOnError()*** methods require locking ***sync.Mutex*** objects.
-2. ***CloneOnError()*** methods should be configured as shown in the example below:
+2. ***CloneOnError()*** always returns an error object.
+3. If the pointer receiver (***df***) is 'nil', ***CloneOnError()*** always returns a non-nil error.
+4. Error Handling is performed according to standard **Error Handling Conventions** as outlined in skill ***go-coding-style-error-handling***.
+5. ***CloneOnError()*** never calls other public methods on the same custom type in the same source code file. (Reference Skill: ***go-coding-style-custom-types-and-methods***) 
+6. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***. 
+7. If the ***CloneOnError()*** pointer receiver is nil, an error is returned.
+
+### ***CloneOnError()*** methods should be configured as shown in the example below:
 
 ```go
-// Clone returns a newly created *DecimalFloat object which is an
+// CloneOnError returns a newly created *DecimalFloat object which is an
 // exact clone of the host DecimalFloat object.
 //
 // The clone's 'val' is a deep copy of the host's 'big.Float',
@@ -414,12 +437,19 @@ func (df *DecimalFloat) CloneOnError() (*DecimalFloat, error) {
 
 ***CopyIn()*** is one of the four public facing copy methods.
 
-### Key Points
+### Key Design Parameters
 
 1. **CopyIn()** methods are always configured with locking ***sync.Mutex*** objects.
 2. ***CopyIn()*** methods always lock the ***sync.Mutex*** object on the host object.
 3. **CopyIn()** methods always lock the ***sync.Mutex*** object on the incoming ***copySource*** object as shown in the following example. 
-4. **CopyIn()** methods should be configured as shown in the example below:
+4. Error Handling is performed according to standard **Error Handling Conventions** as outlined in skill ***go-coding-style-error-handling***.
+5. If the pointer receiver (***df***) is 'nil', ***CopyIn()*** always returns a non-nil error.
+6. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***.
+7. ***CopyIn()*** never calls other public methods on the same custom type in the same source code file. (Reference Skill: ***go-coding-style-custom-types-and-methods***)
+
+
+
+### **CopyIn()** methods should be configured as shown in the example below:
 
 ```go
 // CopyIn receives an incoming 'DecimalFloat' object (copySource)
@@ -541,11 +571,23 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 
 ***CopyOut()*** is another of the four public facing copy methods.
 
-### Key Points
+### Key Design Parameters
 
 1. **CopyOut()** methods require locking ***sync.Mutex*** objects.
+
 2. **CopyOut()** methods always lock the ***sync.Mutex*** object on the outgoing ***copyDestination*** object as shown in the following example. 
-3. **CopyOut()** methods should be configured as shown in the example below:
+
+3. Error Handling is performed according to standard **Error Handling Conventions** as outlined in skill ***go-coding-style-error-handling***.
+
+4. If the pointer receiver (***df***) is 'nil', ***CopyOut()*** always returns a non-nil error.
+
+5. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***.
+
+6. **CopyOut()** never calls other public methods on the same custom type in the same source code file. (Reference Skill: ***go-coding-style-custom-types-and-methods***)
+
+   
+
+### **CopyOut()** methods should be configured as shown in the example below:
 
 ```go
 // CopyOut receives an outgoing 'DecimalFloat' object (copyDestination)
@@ -657,6 +699,38 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 
 	return nil
 }
+```
+
+
+
+## Copy/Clone Methods Always Comply With Standard Error Handling Conventions
+
+The following the Error Handling Conventions are located in the ***doc.go*** File.
+
+```go
+// # Error Handling Conventions
+//
+// All public and private methods follow the project error-handling
+// conventions defined in skill 'go-coding-style-error-handling'
+// using configurations created via
+// [errpref.ErrorGenericFactory.NewErrorGenericConfig]:
+//
+//   - Nil pointer receivers or arguments produce an
+//     [errpref.ErrorInputParameterNilPointer] error via
+//     [errpref.ErrorGenericFactory.GetErrorInputParameterNilPointer].
+//   - Out-of-range input parameters produce an
+//     [errpref.ErrorInputParameterOutOfRange] error via
+//     [errpref.ErrorGenericFactory.GetErrorInputParameterOutOfRange].
+//   - Subordinate function errors are wrapped in an
+//     [errpref.ErrorFromFunctionCall] error via
+//     [errpref.ErrorGenericFactory.GetErrorFromFunctionCall].
+//   - Validation or internal logic failures produce either a wrapped
+//     validator error or an [errpref.ErrorNativeToFunction] error via
+//     [errpref.ErrorGenericFactory.GetErrorNativeToFunction],
+//     depending on the method.
+//
+// Methods that return (value, error) pairs, where the value is a
+// bool or string, return the zero value alongside the non-nil error.
 ```
 
 
