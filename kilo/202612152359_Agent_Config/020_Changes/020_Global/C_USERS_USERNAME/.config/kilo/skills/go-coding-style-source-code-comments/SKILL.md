@@ -7,7 +7,7 @@ description: Use this skill ONLY when creating or configuring source code commen
 
 ## Agent Directive
 
-> **MANDATORY**: Source Code Comments are required for all new Functions, Methods, Custom Types, and Interfaces. Explain *What* it is, *Why* it exists, and *Contracts/Assumptions*. Do not explain code line-by-line. <u>DO NOT USE Tabs, when indenting source code comments. Use spaces instead.</u> Each source code comment line must NOT exceed 70-characters. Never bypass these rules.
+> **MANDATORY**: Source Code Comments are required for all new Functions, Methods, Custom Types, and Interfaces. Explain *What* it is, *Why* it exists, and *Contracts/Assumptions*. Do not explain code line-by-line. <u>DO NOT USE Tabs, when indenting source code comments. Use spaces instead.</u> Each source code comment line must NOT exceed 70-characters. After creating or modifying source code comments, always run the ***go*** command ***gofmt***. Never bypass these rules.
 
 ---
 
@@ -31,7 +31,7 @@ Follow the official specification so `go doc`, `pkgsite`, and IDEs render docume
 
 ---
 
-## Source Code Comments
+## 1. Source Code Comments
 
 ### **A. Type & Interface Comments**
 
@@ -109,7 +109,9 @@ Every package should have a package comment placed immediately above the `packag
 package errpref
 ```
 
-## Source Code Comment Text Line Length
+
+
+## 2. Source Code Comment Text Line Length
 
 Each line of source comment text **MUST** not exceed 70 characters.
 Lines which exceed 70-characters should be separated at the previous
@@ -117,7 +119,55 @@ word and continued on the next line.
 
 
 
-## Documenting Error Handling Conventions in Source Code Comments
+## 3. Showing 'None' Under Input Parameters and Return Parameters
+
+The "**// None**" comment is often used in conjunction with the source code comment headings **`# Input Parameters`** or **`# Return Parameters`** to signal that no parameters are required.
+
+When **"// None"** is placed under **`# Input Parameters`** or **`# Return Parameters`**, running ***gofmt*** on the file will cause **"// None"** to be converted to **"// # None**". This behavior is described as an "unintended side effect of Go's legacy heading conversion rules introduced in Go 1.19". The workaround fix is to format **None** with a period after **None**. Therefore, when formatting **None** under **`# Input Parameters`** or **`# Return Parameters`**, format it as, "***// None.***"
+
+### Example Bad Formatting For ***None***
+
+```
+   ...
+// # Input Parameters
+//
+// # None
+//
+// # Return Parameters
+//
+// # None
+   ...
+
+```
+
+### Example Correct Formatting ***None***
+
+```
+   ...
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+   ...
+
+```
+
+
+
+
+
+## 4. Always, Run ***gofmt*** Command After Creating or Modifying Source Code Comments.
+
+After Creating or Modifying a Source Code Comment, or a series of Source Code Comments, always run the ***gofmt*** command on the source code file in which the Source Code Comment(s) were created or modified.
+
+Detailed information on the ***gofmt*** command can be found by reading or searching the documentation file: Read or search **`F:\Go_Knowledge\doc_comments\go_doc_comments_spec.md`**.
+
+
+
+## 5. Documenting Error Handling Conventions in Source Code Comments
 
 When describing Error Handling in source code comments, it may be necessary or appropriate to notify users of the error handling conventions applied across the entire project.
 
