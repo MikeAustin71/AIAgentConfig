@@ -31,7 +31,7 @@
 
 -- Creating, writing, modifying or reviewing ***go*** 'validation' methods ***IsValid()***, ***IsValidNoError()***, ***IsValidOnError()*** -> load skill `go-isvalid-methods`
 
--- Creating, writing, modifying or reviewing temporary files -> load skill `go-coding-style-temporary-files`
+-- Creating, writing, modifying or reviewing temporary files, temporary directories, TEMP files or TEMP directories -> load skill `go-coding-style-temporary-files`
 
 -- Creating, writing, modifying or reviewing ***go*** tests functions or test files -> load skill `go-coding-test-guidelines`
 
