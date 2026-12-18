@@ -107,8 +107,7 @@ type LCDCalculation struc {
 //	Calculates the Lowest Common Denominator for input
 //	parameters, 'a' and 'b'.
 //
-//	Input Parameters
-//	----------------
+//	# Input Parameters
 //
 //	a int
 //	One of two 'int' values which be used to compute the
@@ -120,8 +119,7 @@ type LCDCalculation struc {
 //	compute Lowest Common Denominator. If 'b' is zero, an
 //	error is returned.
 //
-//	Return Parameters
-//	-----------------
+//	# Return Parameters
 //
 //	int
 //	The calculated Lowest Common Denominator based on input
@@ -316,8 +314,7 @@ type lowComDenomUtil020 struc {}
 //	Calculates the Lowest Common Denominator for input
 //	parameters, 'a' and 'b'.
 //
-//	Input Parameters
-//	----------------
+//	# Input Parameters
 //
 //	a int
 //	One of two 'int' values which be used to compute the
@@ -327,8 +324,7 @@ type lowComDenomUtil020 struc {}
 //	The second of two 'int' values which will be used to
 //	compute Lowest Common Denominator.
 //
-//	Return Parameters
-//	-----------------
+//	# Return Parameters
 //
 //	int
 //	The calculated Lowest Common Denominator based on input
@@ -412,3 +408,17 @@ func (lcdCalcMech *lowComDenomUtil020) calcLCD(a, b) (int, error){
 
 *   **NO Public-to-Public Calls**: Public Methods configured on a specific Custom Type **MUST NOT** call other Public Methods on that same Custom Type instance. No exceptions.
 *   **Separation of Concerns**: Custom Types should generally contain either all Public Methods or all Private Methods. If a Public Method needs a helper, put the Private Method in a separate Custom Type source code file. 
+
+
+
+## 5. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+
+### **`go vet`**
+
+Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
+
+### **`gofmt`**
+
+You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
+
+Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user. 

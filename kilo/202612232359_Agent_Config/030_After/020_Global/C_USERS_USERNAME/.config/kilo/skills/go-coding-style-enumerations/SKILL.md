@@ -55,15 +55,13 @@ All methods on enumeration types must use pointer receivers. In the following ex
 // AreEqual reports whether the host NumericSignType value and
 // the guest NumericSignType value hold the same sign state.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // guestValue *NumericSignType
 // The guest value whose sign state is compared to that of the
 // host value for equality.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // bool
 //
@@ -154,8 +152,7 @@ var NumericSignTypeNames = [...]string{
 // AreEqual reports whether the host NumericSignType value and
 // the guest NumericSignType value hold the same sign state.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // guestValue *NumericSignType
 // The guest value whose sign state is compared to that of the
@@ -183,13 +180,11 @@ func (nst *NumericSignType) AreEqual(guestValue *NumericSignType) bool {
 // Clone returns a new NumericSignType pointer containing a copy
 // of the receiver's value.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // *NumericSignType
 // Returns a pointer to a new NumericSignType value copied from
@@ -215,15 +210,13 @@ func (nst *NumericSignType) Clone() *NumericSignType {
 // (sourceNumSignType)	and copies its value into the host, or
 // receiving, NumericSignType object.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // sourceNumSignType *NumericSignType
 // Value from this NumericSignType object will be copied into
 // the host, or receiving, NumericSignType object.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // error
 // Returns nil on success, or an error if the receiver or input
@@ -246,15 +239,13 @@ func (nst *NumericSignType) CopyIn(sourceNumSignType *NumericSignType) error {
 // CopyOut copies the host NumericSignType value into the value
 // of the destination NumericSignType object.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // destinationNumSignType *NumericSignType
 // The host NumericSignType value will be copied into the value
 // of that destination NumericSignType object.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // error
 // Returns nil on success, or an error if the receiver or that
@@ -278,13 +269,11 @@ func (nst *NumericSignType) CopyOut(destinationNumSignType *NumericSignType) err
 //
 // Returns true if the NumericSignType value is NegativeSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // bool
 //
@@ -306,17 +295,14 @@ func (nst *NumericSignType) IsNegative() bool {
 //
 // Returns true if the NumericSignType value is PositiveSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // bool
-//
-//	Returns true if the value is PositiveValue, otherwise false.
+// Returns true if the value is PositiveValue, otherwise false.
 func (nst *NumericSignType) IsPositive() bool {
 
 	if nst == nil {
@@ -335,17 +321,14 @@ func (nst *NumericSignType) IsPositive() bool {
 // Returns true if the NumericSignType value is NegativeSignValue or
 // PositiveSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // bool
-//
-//	Returns true if the value is a valid sign state, otherwise false.
+// Returns true if the value is a valid sign state, otherwise false.
 func (nst *NumericSignType) IsValid() bool {
 
 	if nst == nil {
@@ -369,13 +352,11 @@ func (nst *NumericSignType) IsValid() bool {
 // NewNumericSignType creates and returns a new NumericSignType
 // value initialized to InvalidSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // *NumericSignType
 //
@@ -394,13 +375,11 @@ func (nst *NumericSignType) NewNumericSignType() *NumericSignType {
 //
 // Sets the NumericSignType value to InvalidSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // None
 func (nst *NumericSignType) SetInvalid() {
@@ -416,13 +395,11 @@ func (nst *NumericSignType) SetInvalid() {
 //
 // Sets the NumericSignType value to NegativeSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // None
 func (nst *NumericSignType) SetNegative() {
@@ -438,13 +415,11 @@ func (nst *NumericSignType) SetNegative() {
 //
 // Sets the NumericSignType value to PositiveSignValue.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // None
 func (nst *NumericSignType) SetPositive() {
@@ -460,13 +435,11 @@ func (nst *NumericSignType) SetPositive() {
 //
 // Returns the string representation of the NumericSignType value.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // string
 //

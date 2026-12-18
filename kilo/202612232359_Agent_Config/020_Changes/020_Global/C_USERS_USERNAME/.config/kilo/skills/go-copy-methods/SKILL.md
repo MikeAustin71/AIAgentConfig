@@ -21,7 +21,7 @@ description: Use this skill ONLY when configuring copy and clone methods on cust
 
 
 
-## Background
+## 1. Background
 
 ### Copy Methods Are Required
 
@@ -121,7 +121,7 @@ func (df *DecimalFloat) SetTargetFractionalDigits(targetFractionalDigits uint) e
 
  In this custom type configuration, with ***sync.Mutex*** objects , the solution needed to perform copy operations is provided by four separate public methods: ***CloneNoError()*** , ***CloneOnError()***, **CopyIn()** and ***CopyOut()***. Note that ***CloneNoError()*** is the only one of these four methods that does **not** use locking ***sync.Mutex*** objects.
 
-### The Copy Operations Workhorse - ***cloneInto()***
+## 2. The Copy Operations Workhorse - ***cloneInto()***
 
 All of the public copy operations call a single private helper method configured on a private custom type located in a lower tier source code file. This method is named, ***cloneInto()***.
 
@@ -237,7 +237,7 @@ This particular example of ***cloneInto()*** is located in source code file **`d
 
 
 
-## ***CloneNoError()***
+## 3. ***CloneNoError()***
 
 ***CloneNoError()*** is the first of the public facing method copy method.  It is distinguished by the fact that it does NOT return an error. If errors are encountered, an invalid type is returned instead, This invalid type can later be evaluated and classified by calling ***IsValid()*** methods.
 
@@ -312,7 +312,7 @@ func (df *DecimalFloat) CloneNoError() *DecimalFloat {
 
 
 
-## CloneOnError()
+## 4. CloneOnError()
 
 ### Key Points
 
@@ -413,7 +413,7 @@ func (df *DecimalFloat) Clone() (*DecimalFloat, error) {
 
 
 
-## ***CopyIn()***
+## 5. ***CopyIn()***
 
 ***CopyIn()*** is one of the four public facing copy methods.
 
@@ -539,7 +539,7 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 
 
 
-## ***CopyOut()***
+## 6. ***CopyOut()***
 
 ***CopyOut()*** is another of the four public facing copy methods.
 
@@ -662,3 +662,14 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 
 
 
+## 7. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+
+### **`go vet`**
+
+Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
+
+### **`gofmt`**
+
+You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
+
+Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user.  

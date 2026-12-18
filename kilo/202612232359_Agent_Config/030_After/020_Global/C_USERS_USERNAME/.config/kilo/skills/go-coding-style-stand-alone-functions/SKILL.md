@@ -37,10 +37,10 @@ Use descriptive variable names when dealing with complex numerical algorithms, e
 In those cases where the use of **Global Public Functions** is dictated by operational circumstances or objectives, such **Global Public Functions** should be configured with a private mutex object as shown in the  following example:
 
 ```go
-	import (
-    // Required for error handling
-	ePref "github.com/MikeAustin71/errpref/v2"
-)
+ import (
+ // Required for error handling
+  ePref "github.com/MikeAustin71/errpref/v2"
+ )
 
 
 
@@ -48,26 +48,24 @@ In those cases where the use of **Global Public Functions** is dictated by opera
 //	exclusive use of Global Public Function 'CalculateLCD'
 calculateLCDLock sync.Mutex
 
-//	CalculateLCD calculates the Lowest Common Denominator
-//	for input parameters, 'a' and 'b'.
+// CalculateLCD calculates the Lowest Common Denominator
+// for input parameters, 'a' and 'b'.
 //
-//	Input Parameters
-//	----------------
+// # Input Parameters
 //
-//	a int
-//	One of two 'int' values which be used to compute the
-//	Lowest Common Denominator.
+// a int
+// One of two 'int' values which be used to compute the
+// Lowest Common Denominator.
 //
-// 	b int
-//	The second of two 'int' values which will be used to
-//	compute Lowest Common Denominator.
+// b int
+// The second of two 'int' values which will be used to
+// compute Lowest Common Denominator.
 //
-//	Return Parameters
-//	-----------------
+// # Return Parameters
 //
-//	int
-//	The calculated Lowest Common Denominator based on input
-//	 parameters 'a' and 'b'.
+// int
+// The calculated Lowest Common Denominator based on input
+// parameters 'a' and 'b'.
 func CalculateLCD(a, b int) (int, error) {
   
 	calculateLCDLock.Lock()
@@ -144,28 +142,26 @@ In those cases where the use of **Private Functions** is dictated by operational
 import (
     // Required for error handling
 	ePref "github.com/MikeAustin71/errpref/v2"
-)
+ )
 
-//	calculateLCD calculates the Lowest Common Denominator
-//	for input parameters, 'a' and 'b'.
+// calculateLCD calculates the Lowest Common Denominator
+// for input parameters, 'a' and 'b'.
 //
-//	Input Parameters
-//	----------------
+// # Input Parameters
 //
-//	a int
-//	One of two 'int' values which be used to compute the
-//	Lowest Common Denominator.
+// a int
+// One of two 'int' values which be used to compute the
+// Lowest Common Denominator.
 //
-//	b int
-//	The second of two 'int' values which will be used to
-//	compute Lowest Common Denominator.
+// b int
+// The second of two 'int' values which will be used to
+// compute Lowest Common Denominator.
 //
-//	Return Parameters
-//	-----------------
+// # Return Parameters
 //
-//	int
-//	The calculated Lowest Common Denominator based on input
-//	parameters 'a' and 'b'.
+// int
+// The calculated Lowest Common Denominator based on input
+// parameters 'a' and 'b'.
 func calculateLCD(a int, b int) (int, error) {
 	
     // NewErrorGenericConfig()

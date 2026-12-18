@@ -1,17 +1,37 @@
 ---
 name: go-coding-style-source-code-comments
-description: Use this skill ONLY when creating or configuring configuring source code comments in the 'Go' programming language. 
+description: Use this skill ONLY when creating or configuring source code comments in the 'Go' programming language.
 ---
 
 # go-coding-style-source-code-comments
 
 ## Agent Directive
 
-> **MANDATORY**: Source Code Comments are required for all new Functions, Methods, Custom Types, and Interfaces. Explain *What* it is, *Why* it exists, and *Contracts/Assumptions*. Do not explain code line-by-line. <u>DO NOT USE Tabs, when indenting source code comments. Use spaces instead.</u>  Each source code comment line must NOT exceed 70-characters. Never bypass these rules.
+> **MANDATORY**: Source Code Comments are required for all new Functions, Methods, Custom Types, and Interfaces. Explain *What* it is, *Why* it exists, and *Contracts/Assumptions*. Do not explain code line-by-line. <u>DO NOT USE Tabs, when indenting source code comments. Use spaces instead.</u> Each source code comment line must NOT exceed 70-characters. After creating or modifying source code comments, always run the ***go*** command ***gofmt***. Never bypass these rules.
 
 ---
 
-## Source Code Comments
+
+
+## Official Go Comments Formatting Specification Documentation Path
+
+**`Official Go Comments Formatting Specification`**: Read or search **`F:\Go_Knowledge\doc_comments\go_doc_comments_spec.md`**
+
+
+
+## Go Doc Comment Formatting Rules
+
+Follow the official specification so `go doc`, `pkgsite`, and IDEs render documentation cleanly:
+
+- **Headings:** Use a single `# ` followed by one space (e.g., `// # Input Parameters`), surrounded by blank `//` lines. Do **not** use underline patterns (`----`) or Markdown subheadings (`##`, `###`).
+- **Lists:** Start list items with `- `, `+ `, `* `, or `1. ` indented with spaces only (no tabs).
+- **Code Blocks:** Indent preformatted code blocks with spaces (never tabs) relative to the surrounding comment text.
+- **Symbol Links:** Wrap exported package symbols in brackets (`[SymbolName]` or `[pkg.SymbolName]`) to generate automatic documentation links.
+- **No Raw Markdown Styling:** Do **not** use `**bold**`, `*italics*`, or backticks (`` `code` ``) inside Go doc comments, as Go renders them as literal characters.
+
+---
+
+## 1. Source Code Comments
 
 ### **A. Type & Interface Comments**
 
@@ -25,7 +45,7 @@ type NaturalLogCalculator struct { ... }
 
 ### **B. Function & Method Comments**
 
-Must follow this exact structure, including explicit "Input Parameters" and "Return Parameters" sections. Note that text starts 1-space from the comment mark ('//'):
+Must follow this exact structure, including explicit `# Input Parameters` and `# Return Parameters` headings. Note that text starts 1-space from the comment mark (`//`) and every comment line stays within 70 characters:
 
 ```go
 // NewFromFloatNumStr constructs an immutable DecimalFloat object
@@ -39,8 +59,7 @@ Must follow this exact structure, including explicit "Input Parameters" and "Ret
 // floating point precision retains the requested number of
 // fractional digits.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // floatNumStr string
 // A floating point numeric string value used to construct the
@@ -60,8 +79,7 @@ Must follow this exact structure, including explicit "Input Parameters" and "Ret
 // Rounding mode applied when the parsed value is rounded to
 // the working precision.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // *DecimalFloat
 // Pointer to the newly constructed DecimalFloat object
@@ -77,13 +95,13 @@ func (df *DecimalFloat) NewFromFloatNumStr(
 	mode big.RoundingMode) (*DecimalFloat, error)
 ```
 
-### C. Package Comments
+### **C. Package Comments**
 
-Every package should have a package comment placed immediately above the `package` clause. [[1](https://go.dev/doc/comment)]
+Every package should have a package comment placed immediately above the `package` clause.
 
-- **Single-file packages.** Put the comment directly above `package <name>` in your main file.
-- **Multi-file packages.** Place the package comment in a dedicated file named `doc.go` (containing only the comment and the `package <name>` line) so it is easy to locate.
-- **Naming rule.** Always begin the first sentence with `Package <name>`. [[1](https://go.dev/doc/comment)]
+- **Single-file packages:** Put the comment directly above `package <name>` in your main file.
+- **Multi-file packages:** Place the package comment in a dedicated file named `doc.go` (containing only the comment, the `package <name>` line, and any blank `_` imports needed to resolve cross-package doc links) so it is easy to locate.
+- **Naming rule:** Always begin the first sentence with `Package <name>`.
 
 ```go
 // Package errpref provides structured error formatting and contextual
@@ -91,8 +109,101 @@ Every package should have a package comment placed immediately above the `packag
 package errpref
 ```
 
-## Source Code Comment Text Line Length
+
+
+## 2. Source Code Comment Text Line Length
 
 Each line of source comment text **MUST** not exceed 70 characters.
 Lines which exceed 70-characters should be separated at the previous
 word and continued on the next line.
+
+
+
+## 3. Showing 'None' Under Input Parameters and Return Parameters
+
+The "**// None**" comment is often used in conjunction with the source code comment headings **`# Input Parameters`** or **`# Return Parameters`** to signal that no parameters are required.
+
+When **"// None"** is placed under **`# Input Parameters`** or **`# Return Parameters`**, running ***gofmt*** on the file will cause **"// None"** to be converted to **"// # None**". This behavior is described as an "unintended side effect of Go's legacy heading conversion rules introduced in Go 1.19". The workaround fix is to format **None** with a period after **None**. Therefore, when formatting **None** under **`# Input Parameters`** or **`# Return Parameters`**, format it as, "***// None.***"
+
+### Example Bad Formatting For ***None***
+
+```
+   ...
+// # Input Parameters
+//
+// # None
+//
+// # Return Parameters
+//
+// # None
+   ...
+
+```
+
+### Example Correct Formatting ***None***
+
+```
+   ...
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+   ...
+
+```
+
+
+
+
+
+## 4. Always, Run ***gofmt*** Command After Creating or Modifying Source Code Comments.
+
+After Creating or Modifying a Source Code Comment, or a series of Source Code Comments, always run the ***gofmt*** command on the source code file in which the Source Code Comment(s) were created or modified.
+
+Detailed information on the ***gofmt*** command can be found by reading or searching the documentation file: Read or search **`F:\Go_Knowledge\doc_comments\go_doc_comments_spec.md`**.
+
+
+
+## 5. Documenting Error Handling Conventions in Source Code Comments
+
+When describing Error Handling in source code comments, it may be necessary or appropriate to notify users of the error handling conventions applied across the entire project.
+
+### Error Handling Conventions
+
+All public and private methods follow the project error-handling
+conventions defined in skill 'go-coding-style-error-handling'
+using configurations created via ***ErrorGenericFactory*** identified as
+\[errpref.ErrorGenericFactory.NewErrorGenericConfig]:
+
+- Nil pointer receivers or arguments produce an
+  [errpref.ErrorInputParameterNilPointer] error via
+  [errpref.ErrorGenericFactory.GetErrorInputParameterNilPointer].
+- Out-of-range input parameters produce an
+  [errpref.ErrorInputParameterOutOfRange] error via
+  [errpref.ErrorGenericFactory.GetErrorInputParameterOutOfRange].
+- Subordinate function errors are wrapped in an
+  [errpref.ErrorFromFunctionCall] error via
+  [errpref.ErrorGenericFactory.GetErrorromFunctionCall].
+- Validation or internal logic failures produce either a wrapped
+  validator error or an [errpref.ErrorNativeToFunction] error via
+  errpref.ErrorGenericFactory.GetErrorNativeToFunction],
+  depending on the method.
+- Methods that return (value, error) pairs, where the value is a
+  bool or string, return the zero value alongside the non-nil error.
+
+
+
+## 6. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+
+### **`go vet`**
+
+Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
+
+### **`gofmt`**
+
+You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
+
+Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user. 
