@@ -662,7 +662,39 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 
 
 
-## 7. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+## 7. Error Handling Conventions
+
+All public and private methods follow the project error-handling
+conventions defined in skill 'go-coding-style-error-handling'
+using configurations created via ***ErrorGenericFactory*** identified as
+\[errpref.ErrorGenericFactory.NewErrorGenericConfig]:
+
+- Nil pointer receivers or arguments produce an
+  [errpref.ErrorInputParameterNilPointer] error via
+  [errpref.ErrorGenericFactory.GetErrorInputParameterNilPointer].
+- Out-of-range input parameters produce an
+  [errpref.ErrorInputParameterOutOfRange] error via
+  [errpref.ErrorGenericFactory.GetErrorInputParameterOutOfRange].
+- Subordinate function errors are wrapped in an
+  [errpref.ErrorFromFunctionCall] error via
+  [errpref.ErrorGenericFactory.GetErrorromFunctionCall].
+- Validation or internal logic failures produce either a wrapped
+  validator error or an [errpref.ErrorNativeToFunction] error via
+  errpref.ErrorGenericFactory.GetErrorNativeToFunction],
+  depending on the method.
+- Methods that return (value, error) pairs, where the value is a
+  bool or string, return the zero value alongside the non-nil error.
+
+
+
+## **8. Method Calling Constraints**
+
+*   **NO Public-to-Public Calls**: Public Methods configured on a specific Custom Type **MUST NOT** call other Public Methods on that same Custom Type instance. No exceptions.
+*   **Separation of Concerns**: Custom Types should generally contain either all Public Methods or all Private Methods. If a Public Method needs a helper, put the Private Method in a separate Custom Type source code file. 
+
+
+
+## 9. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
 
 ### **`go vet`**
 
