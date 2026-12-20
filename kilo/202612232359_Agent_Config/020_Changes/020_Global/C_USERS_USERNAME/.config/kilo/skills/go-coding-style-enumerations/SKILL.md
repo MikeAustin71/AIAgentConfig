@@ -7,7 +7,7 @@ description: Use this skill ONLY when creating or refactoring Enumerations (a.k.
 
 ## Agent Directive
 
-> **MANDATORY**: When creating or refactoring Go code, AI Agents must adhere to the conventions in this skill for declaring, initializing, refactoring and managing enumerated types (a.k.a. enums). The canonical reference implementation is type ***LeadingNumericSignType***. Every new enumeration, and every refactored enumeration, MUST mimic the architectural design described here.
+> **MANDATORY**: When creating or refactoring Go code, AI Agents must adhere to the conventions in this skill for declaring, initializing, and managing enumerated types (a.k.a. enums). The canonical reference implementations are types ***LeadingNumericSignType*** (source files `floatmech\leadingNumericSignType_0001000.go` … `_0006000.go`) and ***NumericSignType*** (source files `floatmech\numericSignType_0001000.go` … `_0006000.go`). Every new enumeration, and every refactored enumeration, MUST mimic the architectural design described here.
 
 ---
 
@@ -18,16 +18,16 @@ Each enumeration is implemented as **two distinct types** working together:
 1. **The Enumeration Type** — a named integer type holding the enumerated constants:
 
    ```go
-   type LeadingNumericSignState int
+   type NumericSignState int
    ```
 
 2. **The Container (Wrapper) Struct Type** — a struct that encapsulates the enumeration value together with a `sync.Mutex` and an `isValid` flag:
 
    ```go
-   type LeadingNumericSignType struct {
+   type NumericSignType struct {
        mu        sync.Mutex
        isValid   bool
-       signState LeadingNumericSignState
+       signState NumericSignState
    }
    ```
 
@@ -37,6 +37,7 @@ Advantages of this design over the previous design:
 - **Explicit validity**: The `isValid` flag tracks whether the encapsulated value currently evaluates as valid, and validation logic is centralized in dedicated private utility types.
 - **Separation of concerns**: All internal helpers live in dedicated unexported utility struct types, each in its own source code file, so public methods never depend on each other.
 - **Nil-safety**: Every public and private method tolerates a nil pointer receiver and/or nil input parameters by returning a zero value plus an error (or a benign zero value) instead of panicking.
+- **Type-safe state transitions**: The enumerated-state trio (Section 6) replaces legacy raw integer assignments (e.g., `numSignType = 0`) and raw integer-to-enum casts (e.g., `NumericSignType(PositiveSignValue)`) that were required by the old value-type enum design.
 
 ---
 
@@ -46,17 +47,17 @@ An enumeration is spread across a family of numbered source code files following
 
 | File | Contents |
 |---|---|
-| `leadingNumericSignType_0001000.go` | Enumeration type declaration, `const` block, string array, and ALL public methods on the container struct type. |
-| `leadingNumericSignType_0002000.go` | Private utility type `leadingNumericSignTypeUtil020` — validation (the `isValidOnError...` method). |
-| `leadingNumericSignType_0003000.go` | Private utility type `leadingNumericSignTypeUtil030` — default-state initialization. |
-| `leadingNumericSignType_0004000.go` | Private utility type `leadingNumericSignTypeUtil040` — invalidation (reset to invalid state). |
-| `leadingNumericSignType_0005000.go` | Private utility type `leadingNumericSignTypeUtil050` — state accessor (getter/setter); assumes the mutex is already locked by the caller. |
-| `leadingNumericSignType_0006000.go` | Private utility type `leadingNumericSignTypeUtil060` — deep copy (`cloneInto`). |
+| `<enumerationName>_0001000.go` | Enumeration type declaration, `const` block, string array, the enumeration-type `String()` method, and ALL public methods on the container struct type. |
+| `<enumerationName>_0002000.go` | Private utility type `<enumerationName>Util020` — validation and state-factory (`isValidOnError...`, `new<EnumType>FromState`). |
+| `<enumerationName>_0003000.go` | Private utility type `<enumerationName>Util030` — default-state initialization. |
+| `<enumerationName>_0004000.go` | Private utility type `<enumerationName>Util040` — invalidation (reset to invalid state). |
+| `<enumerationName>_0005000.go` | Private utility type `<enumerationName>Util050` — state accessor (getter/setter); assumes the mutex is already locked by the caller. |
+| `<enumerationName>_0006000.go` | Private utility type `<enumerationName>Util060` — deep copy (`cloneInto`). |
 
 Rules:
 
-- The main file (`..._0001000.go`) contains the **type declaration, constants, string array, and all public methods only**.
-- Each private utility type lives in its **own separate file**, uses an unexported struct type (e.g., `leadingNumericSignTypeUtil020 struct{}`), and contains only unexported methods.
+- The main file (`..._0001000.go`) contains the **type declaration, constants, string array, the enumeration-type `String()` method, and all public methods only**.
+- Each private utility type lives in its **own separate file**, uses an unexported struct type (e.g., `numericSignTypeUtil020 struct{}`), and contains only unexported methods.
 - File name references passed to `NewErrorGenericConfig` must match the actual source file name.
 
 ---
@@ -68,28 +69,25 @@ Rules:
 Always define a custom underlying integer type (typically `int`, or `uint8` when memory is a concern):
 
 ```go
-type LeadingNumericSignState int
+type NumericSignState int
 ```
 
 ### 3.2 `const` (Constants) Numbering Scheme
 
 - Enumeration constant numbering **always begins with a value of `0`** using `iota`. To date the only known exception is type ***RoundingType***.
 - The **zero value (`0`) is always reserved for the invalid state**. To date the only known exception is type ***RoundingType***.
-- The invalid-state constant is always named for the enumeration type to avoid name collisions across the package. Example: ***InvalidLeadingNumericSignState***.
+- The invalid-state constant is always named for the enumeration type to avoid name collisions across the package. Example: ***InvalidNumericSignState***.
 
 ```go
-// InvalidLeadingNumericSignState, LeadingMinusSign, LeadingPlusSign,
-// ImpliedPlusSign, LeadingTrailingParenSigns
+// InvalidNumericSignState, NegativeSign, PositiveSign
 //
-// Enumerated constants representing the possible leading sign
-// states of a numeric string.  The invalid state is the zero
-// value of this enumeration.
+// Enumerated constants representing the possible sign states
+// of a numeric value.  The invalid state is the zero value of
+// this enumeration.
 const (
-    InvalidLeadingNumericSignState LeadingNumericSignState = iota
-    LeadingMinusSign
-    LeadingPlusSign
-    ImpliedPlusSign // There is no sign present but a plus sign is implied
-    LeadingTrailingParenSigns
+    InvalidNumericSignState NumericSignState = iota
+    NegativeSign
+    PositiveSign
 )
 ```
 
@@ -109,106 +107,156 @@ const (
 
 ---
 
-## 4. Enumeration String Array
+## 4. Enumeration String Array and String() Method
 
 - Every enumeration declaration **must** be accompanied by a fixed-size string array mapping each constant to its textual representation:
 
   ```go
-  // LeadingNumericSignStateNames
+  // NumericSignStateNames
   //
-  // Maps leading numeric sign state constants to their string
+  // Maps numeric sign state constants to their string
   // representations.  Index 0 represents the invalid state.
-  var LeadingNumericSignStateNames = [...]string{
-      "InvalidLeadingSign",
-      "LeadingMinus",
-      "LeadingPlus",
-      "ImpliedPlus",
-      "LeadingTrailingParen",
+  var NumericSignStateNames = [...]string{
+      "InvalidNumericSign",
+      "Negative",
+      "Positive",
   }
   ```
 
 - Because constants start at index `0` and index `0` signals the invalid state, index `0` of the string array **must always be the invalid-state name**.
-- The `String()` method must safely index into this array, returning the invalid-state string for out-of-range values (see section 8.8).
+- **The enumeration type itself implements `fmt.Stringer`** using a **value receiver** (the only value-receiver method permitted on an enumeration). The value receiver makes a nil check unnecessary — a nil `NumericSignState` value is simply out-of-range and falls back to the invalid-state string. The method must safely index into the string array and return the invalid-state string for out-of-range values:
+
+  ```go
+  // String returns the string representation of the host
+  // NumericSignState enumerated sign state constant.
+  //
+  // The method safely indexes into the
+  // [NumericSignStateNames] array.  Out-of-range values return
+  // "InvalidNumericSign".  A nil pointer receiver is not
+  // applicable because this method has a value receiver.
+  //
+  // # Input Parameters
+  //
+  // None.
+  //
+  // # Return Parameters
+  //
+  // string
+  // Returns the string representation of the host sign state
+  // constant, or "InvalidNumericSign" for out-of-range values.
+  func (nss NumericSignState) String() string {
+
+      intState := int(nss)
+
+      if intState < 0 || intState >= len(NumericSignStateNames) {
+          return "InvalidNumericSign"
+      }
+
+      return NumericSignStateNames[nss]
+  }
+  ```
+
+- The container struct's `String()` method (pointer receiver, Section 5) is a separate method that reads the encapsulated value through the `Util050` accessor while holding the host mutex.
 
 ---
 
 ## 5. Standard Public Method Names on the Container Struct
 
-Every enumeration container struct type implements the following standard public methods. ***LeadingNumericSignType*** is the placeholder for the enumeration container type name:
+Every enumeration container struct type implements the following standard public methods. ***NumericSignType*** is the placeholder for the enumeration container type name:
 
 ```go
-func (lnst *LeadingNumericSignType) AreEqual(guestValue *LeadingNumericSignType) (bool, error)
-func (lnst *LeadingNumericSignType) CloneNoError() *LeadingNumericSignType
-func (lnst *LeadingNumericSignType) CloneOnError() (*LeadingNumericSignType, error)
-func (lnst *LeadingNumericSignType) CopyIn(copySource *LeadingNumericSignType) error
-func (lnst *LeadingNumericSignType) CopyOut(copyDestination *LeadingNumericSignType) error
-func (lnst *LeadingNumericSignType) IsValidNoError() bool
-func (lnst *LeadingNumericSignType) IsValidOnError() (bool, error)
-func (lnst *LeadingNumericSignType) NewLeadingNumericSignType() *LeadingNumericSignType
-func (lnst *LeadingNumericSignType) String() string
-func (lnst *LeadingNumericSignType) SetInvalidLeadingSign() // Sets the instance to the invalid state
+func (nst *NumericSignType) AreEqual(guestValue *NumericSignType) (bool, error)
+func (nst *NumericSignType) CloneNoError() *NumericSignType
+func (nst *NumericSignType) CloneOnError() (*NumericSignType, error)
+func (nst *NumericSignType) CopyIn(copySource *NumericSignType) error
+func (nst *NumericSignType) CopyOut(copyDestination *NumericSignType) error
+func (nst *NumericSignType) GetSignState() (NumericSignState, error)
+func (nst *NumericSignType) IsValidNoError() bool
+func (nst *NumericSignType) IsValidOnError() (bool, error)
+func (nst *NumericSignType) NewNumericSignType() *NumericSignType
+func (nst *NumericSignType) NewNumericSignTypeFromState(signState NumericSignState) (*NumericSignType, error)
+func (nst *NumericSignType) SetInvalidNumericSign()
+func (nst *NumericSignType) SetSignState(signState NumericSignState)
+func (nst *NumericSignType) String() string
 ```
 
 Method semantics:
 
-- **AreEqual** — compares the host value against a guest value; returns `(bool, error)`.
+- **AreEqual** — compares the host value against a guest value; returns `(bool, error)`. Includes the identical-pointer guard (Section 8).
 - **CloneNoError** — returns a deep copy; on any failure returns a newly allocated *invalid* object and no error.
 - **CloneOnError** — returns a deep copy plus an error describing the outcome.
-- **CopyIn** — copies a source object's values into the host; re-validates the source before copying.
-- **CopyOut** — copies the host's values into a destination object.
+- **CopyIn** — copies a source object's values into the host; re-validates the source before copying. Includes the identical-pointer guard (Section 8).
+- **CopyOut** — copies the host's values into a destination object. Includes the identical-pointer guard (Section 8).
+- **GetSignState** — returns the encapsulated enumerated state plus an error; a nil or invalid receiver returns the zero value `Invalid<EnumState>` alongside a non-nil error (see Section 6).
 - **IsValidNoError / IsValidOnError** — report validity; the `NoError` variant reports failure only as `false`.
 - **New\<EnumerationType>** — allocates and returns a new object initialized to a valid default state via the `Util030` default-state utility.
+- **New\<EnumerationType>FromState** — the enumerated-state factory (Section 6); returns `(*\<EnumerationType>, error)`.
+- **SetSignState** — the enumerated-state setter (Section 6); void return, nil-tolerant.
 - **String** — implements `fmt.Stringer`; returns the invalid-state string for a nil receiver, an invalid host, or an out-of-range value.
 
 ---
 
-## 6. Per-Constant Is-Getter and Setter Methods
+## 6. The Enumerated-State Trio
 
-In addition to the standard methods, each enumeration type implements an **is-getter** and a **setter** method for each valid enumerated constant (not for the invalid constant, which has `SetInvalidLeadingSign()`):
+In addition to the per-constant is-getter and setter methods (Section 7), every enumeration implements a **trio** of public methods that provide direct, type-safe access to the encapsulated enumerated state. This trio is the architectural replacement for the legacy patterns of raw integer assignment (`numSignType = 0`) and raw integer-to-enum casting (`NumericSignType(PositiveSignValue)`), both of which are forbidden under the new design.
+
+**Naming rule**: the trio names keep the enum-field qualifier that ties every method back to the enumeration type. For an enumeration with enum field `<enumField>` (e.g., `signState`), the trio is:
 
 ```go
-func (lnst *LeadingNumericSignType) IsImpliedPlusSign() bool
-func (lnst *LeadingNumericSignType) IsLeadingMinus() bool
-func (lnst *LeadingNumericSignType) IsLeadingPlus() bool
-func (lnst *LeadingNumericSignType) IsLeadingTrailingParen() bool
+func (nst *NumericSignType) NewNumericSignTypeFromState(signState NumericSignState) (*NumericSignType, error)
+func (nst *NumericSignType) GetSignState() (NumericSignState, error)
+func (nst *NumericSignType) SetSignState(signState NumericSignState)
+```
+
+Do **not** shorten these to generic names such as `NewNumericSignSpec`, `GetState`, or `SetState`. Generic names drop the type-qualifying qualifier, read ambiguously when the same structure is propagated across sibling enumerations (for example, a `NumericValueType` would then expose `GetState`/`SetState` with no indication of what state they access), and collide with the established setter naming pattern.
+
+Method contracts:
+
+- **New\<EnumerationType>FromState(signState)** — factory. Allocates a new container object whose state is initialized from the incoming enumerated constant; if the incoming constant is the invalid constant, the returned object is invalid. Returns `(*\<EnumerationType>, error)` per the standard error conventions (nil receiver produces a nil object plus a non-nil error). Delegates to the `Util020` state-factory method.
+- **Get\<EnumField>()** — getter. Returns `(\<EnumType>, error)`. A nil receiver or an invalid host returns the zero value `Invalid\<EnumState>` alongside a non-nil error, per the skill's zero-value-plus-error convention. Reads through the `Util050` accessor after acquiring the host mutex.
+- **Set\<EnumField>(signState)** — setter. **Void return, deliberately.** It matches the existing per-constant setters (`SetNegativeSign()`, `SetInvalidNumericSign()`), which are nil-tolerant and return nothing. An error-returning setter would imply validation semantics the type does not enforce (validation lives in `IsValidOnError()`); callers that require validation must invoke it afterward. The setter writes through the `Util050` accessor, which refreshes the `isValid` flag automatically.
+
+---
+
+## 7. Per-Constant Is-Getter and Setter Methods
+
+In addition to the standard methods, each enumeration type implements an **is-getter** and a **setter** method for each valid enumerated constant (not for the invalid constant, which uses `SetInvalid...`):
+
+```go
+func (nst *NumericSignType) IsNegative() bool
+func (nst *NumericSignType) IsPositive() bool
 ```
 
 ```go
-func (lnst *LeadingNumericSignType) SetImpliedPlusSign()
-func (lnst *LeadingNumericSignType) SetInvalidLeadingSign()
-func (lnst *LeadingNumericSignType) SetLeadingMinusSign()
-func (lnst *LeadingNumericSignType) SetLeadingPlusSign()
-func (lnst *LeadingNumericSignType) SetLeadingTrailingParenSigns()
+func (nst *NumericSignType) SetInvalidNumericSign()
+func (nst *NumericSignType) SetNegativeSign()
+func (nst *NumericSignType) SetPositiveSign()
 ```
 
-- **Is-getters** return `false` when the receiver is nil, the host is invalid, or the state does not match. They read the state through the `Util050` accessor (see section 9.2 on locking).
+- **Is-getters** return `false` when the receiver is nil, the host is invalid, or the state does not match. They read the state through the `Util050` accessor (see Section 8 on locking).
 - **Setters** return nothing; they write through the `Util050` accessor, which refreshes the `isValid` flag automatically.
 
 ---
 
-## 7. Pointer Receivers and Nil-Safety
+## 8. Pointer Receivers, Nil-Safety, and the Identical-Pointer Guard
 
-All methods on enumeration types must use **pointer receivers**. The pointer receiver is always tested for a nil value first:
+All methods on the container struct type use **pointer receivers**, except the enumeration-type `String()` method, which uses a value receiver (Section 4). Pointer receivers are always tested for a nil value first:
 
 ```go
-func (lnst *LeadingNumericSignType) AreEqual(guestValue *LeadingNumericSignType) (bool, error) {
+func (nst *NumericSignType) AreEqual(guestValue *NumericSignType) (bool, error) {
 
     errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
-        "leadingNumericSignType_0001000.go",
-        "LeadingNumericSignType",
+        "numericSignType_0001000.go",
+        "NumericSignType",
         "AreEqual()")
 
-    if lnst == nil {
+    if nst == nil {
         return false,
             errGenericCfg.GetErrorInputParameterNilPointer(
-                "lnst", "", "", "",
+                "nst", "", "", "",
                 "Invalid method pointer receiver",
                 "Error: Pointer receiver is 'nil'")
     }
-
-    lnst.mu.Lock()
-
-    defer lnst.mu.Unlock()
 
     if guestValue == nil {
         return false, errGenericCfg.GetErrorInputParameterNilPointer(
@@ -217,7 +265,15 @@ func (lnst *LeadingNumericSignType) AreEqual(guestValue *LeadingNumericSignType)
             "Error: Input parameter 'guestValue' is a nil pointer")
     }
 
-    if *lnst == *guestValue {
+    if nst == guestValue {
+        return true, nil
+    }
+
+    nst.mu.Lock()
+
+    defer nst.mu.Unlock()
+
+    if nst.signState == guestValue.signState {
         return true, nil
     }
 
@@ -232,29 +288,42 @@ Nil-safety expectations:
 - Void methods (setters) return immediately when the receiver is nil.
 - Private utility methods are nil-receiver tolerant as well.
 
+**The identical-pointer (self-instance) guard is MANDATORY.** Because `sync.Mutex` is non-reentrant, any method that locks **two** objects — the host and a peer — will **self-deadlock** when both pointers reference the same instance. Every method with this shape must compare pointers *before* acquiring any locks:
+
+- **AreEqual** — `if nst == guestValue { return true, nil }` before locking. A self-comparison is trivially equal; locking would deadlock.
+- **CopyIn** — `if copySource == nst { return nil }` before locking. Self-copy is a no-op.
+- **CopyOut** — `if copyDestination == nst { return nil }` before locking. Self-copy is a no-op.
+
+Rules:
+
+- Place the identical-pointer check **before** the first `Lock()` call, immediately after the nil checks.
+- The method doc comment must document the guard (e.g., "If the source and destination parameters reference the same object instance, the copy is a no-op. Locking both objects would otherwise self-deadlock on the non-reentrant sync.Mutex.").
+- This hazard exists in **any** two-object lock pattern across the project, not only in enumeration containers. Apply the same guard whenever a public method locks a host object and a caller-supplied peer object.
+- Regression tests must exercise the self-instance scenario (self-comparison, self-copy) to prove no deadlock occurs. See `floatmech\zzzt_numericSignType_0001000_test.go`.
+
 ---
 
-## 8. Mutex and Locking Conventions
+## 9. Mutex and Locking Conventions
 
-- Every method that reads or mutates the host object acquires the host's `mu` before access and releases it via `defer lnst.mu.Unlock()`.
-- Cross-object copies (`CopyIn`, `CopyOut`, `CloneOnError`) lock **both** the host and the peer object while reading/writing member values so neither side ever observes a partially-copied state.
+- Every method that reads or mutates the host object acquires the host's `mu` before access and releases it via `defer nst.mu.Unlock()`.
+- Cross-object copies (`CopyIn`, `CopyOut`, `CloneOnError`) lock **both** the host and the peer object while reading/writing member values so neither side ever observes a partially-copied state — but only after the identical-pointer guard (Section 8) has passed.
 - A returned clone is a brand-new object whose mutex is left unlocked and untouched; the caller owns it exclusively.
 - **`Util050` accessors do NOT lock** — they assume the calling public method already holds the host's mutex. This prevents a self-deadlock on the non-reentrant `sync.Mutex`. The calling method's doc comment must document this contract, and the accessor method must document that it assumes the mutex is already locked.
 
 ---
 
-## 9. Private Utility Types
+## 10. Private Utility Types
 
-Internal helpers live in dedicated unexported utility struct types (section 2). Each utility type:
+Internal helpers live in dedicated unexported utility struct types (Section 2). Each utility type:
 
-- Is declared as an empty struct: `type leadingNumericSignTypeUtil020 struct{}`.
+- Is declared as an empty struct: `type numericSignTypeUtil020 struct{}`.
 - Is instantiated per use with `new(...)` at the call site rather than stored as a field.
 - Contains only unexported methods with the standard nil-receiver and nil-input checks.
-- Follows these responsibilities (mirroring the reference implementation):
+- Follows these responsibilities (mirroring the reference implementations):
 
 | Utility Type | Responsibility |
 |---|---|
-| `...Util020` | Validation — `isValidOnError<EnumerationType>()` checks the `isValid` flag and that the enumerated value matches one of the valid constants. |
+| `...Util020` | Validation and state factory — `isValidOnError<EnumerationType>()` checks the `isValid` flag and that the enumerated value matches one of the valid constants; `new<EnumerationType>FromState()` builds a container object initialized from an enumerated constant. |
 | `...Util030` | Default state — `setDefault<EnumerationType>()` resets an object to a valid state with the default enumerated value. |
 | `...Util040` | Invalidation — `setInvalid<EnumerationType>()` resets an object to the invalid state. |
 | `...Util050` | Accessor — `getSignState()` / `setSignState()`; assumes the host mutex is already locked by the caller. |
@@ -262,13 +331,15 @@ Internal helpers live in dedicated unexported utility struct types (section 2). 
 
 ---
 
-## 10. Method Ordering
+## 11. Method Ordering
 
-All methods within a given source code file must be listed **in alphabetical order by method name** (e.g., in `leadingNumericSignType_0001000.go`: `AreEqual`, `CloneNoError`, `CloneOnError`, `CopyIn`, `CopyOut`, `IsImpliedPlusSign`, `IsLeadingMinus`, ..., `SetLeadingTrailingParenSigns`, `String`).
+All methods within a given source code file must be listed **in alphabetical order by method name** (e.g., in `numericSignType_0001000.go`: `AreEqual`, `CloneNoError`, `CloneOnError`, `CopyIn`, `CopyOut`, `GetSignState`, `IsNegative`, `IsPositive`, `IsValidNoError`, `IsValidOnError`, `NewNumericSignTypeFromState`, `NewNumericSignType`, `SetInvalidNumericSign`, `SetNegativeSign`, `SetSignState`, `SetPositiveSign`, `String`).
+
+Note: `NewNumericSignTypeFromState` sorts alphabetically before `NewNumericSignType` because the longer name's differing character (`F` vs `T` after the common prefix) appears earlier in the alphabet.
 
 ---
 
-## 11. Error Handling Conventions
+## 12. Error Handling Conventions
 
 All public and private methods follow the project error-handling conventions defined in skill **`go-coding-style-error-handling`** using configurations created via ***ePref.ErrorGenericFactory***:
 
@@ -290,14 +361,20 @@ All public and private methods follow the project error-handling conventions def
 
 ---
 
-## 12. Method Calling Constraints
+## 13. Migration Notes: Legacy Value-Type Enums
 
-- **NO Public-to-Public Calls**: Public methods configured on a specific custom type **MUST NOT** call other public methods on that same custom type instance. No exceptions. Public methods delegate all substantive work to the private utility types.
-- **Separation of Concerns**: A source code file contains either all public methods (the `..._0001000.go` file) or all private utility methods. If a public method needs a helper, the private helper lives in its own dedicated utility struct type source code file.
+When refactoring a legacy value-type enum (e.g., the former `NumericSignType` value-enum design) to the new architecture:
+
+1. **Field declarations**: Convert value-type fields (e.g., `numSignType NumericSignType`) to pointer fields (`numSignType *NumericSignType`). A value field copies the embedded `sync.Mutex` on every assignment — a latent bug and a `go vet` lock-copy violation.
+2. **Reset sites**: Replace raw integer assignments (e.g., `decInt.numSignType = 0`) with `new(NumericSignType)` followed by `SetInvalidNumericSign()` (or the default-state utility).
+3. **Validation sites**: Replace range checks on raw integers (e.g., `source.numSignType < -1 || source.numSignType > 1`) with pointer nil checks plus `IsValidNoError()`.
+4. **Copy sites**: Replace plain struct assignments (`dest.numSignType = source.numSignType`) with a lazy allocation plus `CopyIn()`.
+5. **Test tables**: Replace raw constant table fields (e.g., `numSignType NumericSignType(PositiveSignValue)`) with either the enum constant type (`NumericSignState`) compared via `String()`, or pointer objects built through the enumerated-state trio.
+6. **Error message formatting**: Never pass the container struct value to `t.Errorf`/`fmt` verbs (`%v`, `%d`) — copying the struct copies the mutex and `go vet` will flag it (`call of t.Errorf copies lock value`). Pass `.String()` instead.
 
 ---
 
-## 13. Verification After Creating, Modifying or Deleting Any Source Code
+## 14. Verification After Creating, Modifying or Deleting Any Source Code
 
 ### `go vet`
 
@@ -306,3 +383,16 @@ Always run `go vet` on any source code file modifications and report any errors 
 ### `gofmt`
 
 You MUST run `gofmt -w` after creating, modifying or deleting any source code, including test files. Afterward, you MUST run `gofmt -l` on all source code and report any defects in an after-action report to the user.
+
+---
+
+## 15. Test Coverage Expectations
+
+Per skill **`go-coding-test-guidelines`**, all public methods on the container struct must be covered by tests, including:
+
+- The enumeration-type `String()` method, including out-of-range fallback (table-driven).
+- `AreEqual()` self-comparison (identical-pointer guard), distinct instances, nil receiver, and nil guest.
+- `CopyIn(self)` and `CopyOut(self)` no-op self-copy guards.
+- The enumerated-state trio: `Get<EnumField>()`/`Set<EnumField>()` on valid, invalidated, and nil receivers; `New<EnumerationType>FromState()` with valid, invalid, and out-of-range constants plus a nil receiver.
+- `IsValidNoError()`/`IsValidOnError()`/`String()` across valid, invalid, and nil states.
+- Clone independence: mutating a clone must not affect the host, and vice versa.
