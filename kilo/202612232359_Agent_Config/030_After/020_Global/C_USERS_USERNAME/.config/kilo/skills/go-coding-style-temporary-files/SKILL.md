@@ -1,37 +1,41 @@
 ---
 name: go-coding-style-temporary-files
-description: Use this skill ONLY when configuring temporary or scratch files in the 'Go' project directory. 
+description: Use this skill ONLY when configuring temporary files, scratch files, temporary directories or experimental testing directories. 
 ---
 
 # go-coding-style-temporary-files
 
+
+
 ## Agent Directive
 
-> **MANDATORY**: Creating, writing and/or modifying temporary (a.k.a. scratch) files must be conducted in strict accordance with the rules defined in this document. Never bypass these rules.
+> **MANDATORY**: Creating, writing and/or modifying temporary (a.k.a. scratch) files must be conducted in strict accordance with the rules defined in this document. Never bypass these rules. 
+>
+> **NEVER create, modify, or delete files or directories outside the Project Base Directory**.
 
 ---
 
 
 
-## Temporary or Scratch Files 
+## Temporary Files, Scratch Files and Custom or Temporary Directory Structures 
 
-Often the need arises to create one or more Temporary or Scratch files in order to further the goals and objectives of the assigned task. Temporary or Scratch files might be used to test algorithms before final implementation, validate calculation outcomes without modifying exiting source code or to experiment, in a safe and controlled manner, with new ideas,  algorithms or proposed solutions. 
+Often the need arises to create one or more Temporary files, Scratch files, Custom Directory Structures or Temporary Directory Structures in order to further the goals and objectives of the assigned task. Temporary or Scratch files and directories might be used to test algorithms before final implementation, validate calculation outcomes without modifying exiting source code or to experiment, in a safe and controlled manner, with new ideas,  algorithms or proposed solutions. 
 
-As such, Temporary or Scratch files are typically created for an immediate specific purpose, and later deleted or overwritten when they no longer serve a useful function. However, when a specific need or project benefit arises, Temporary or Scratch files my be retained indefinitely.
+As such, Temporary or Scratch files and directories are typically created for an immediate specific purpose, and later deleted or overwritten when they no longer serve a useful function. However, when a specific need or project benefit arises, Temporary or Scratch files my be retained indefinitely.
 
 
 
 ## Directories Reserved for Temporary or Scratch Files
 
-Temporary or Scratch Files may be created in the following Project Directories two directories:
+Temporary Files, Scratch Files, Temporary Directory Structures or Custom Directory Structures may be created in the following two Project Directories:
 
-**[Project Base Directory]/AppTest**
+**[Project Base Directory]/AppTest** - Test files and Directories may be created here.
 
-**[Project Base Directory]/py_tools**
+**[Project Base Directory]/py_tools** - Python files and Directories may be created here.
 
 
 
-**NEVER** create, modify, or delete temporary or scratch files in directories outside the **Project Base Directory**.
+## **NEVER create, modify, or delete files or directories outside the Project Base Directory**.
 
 
 

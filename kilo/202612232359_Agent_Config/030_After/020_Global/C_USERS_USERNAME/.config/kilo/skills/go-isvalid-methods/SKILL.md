@@ -60,9 +60,154 @@ func (df *DecimalFloat) IsValidOnError() (bool, error)
 
 The method name ***IsValid()*** is deprecated and should be renamed ***IsValidNoError()*** or ***IsValidOnError()*** depending on the method signature. When renaming a method, be sure to rename all references in source code, source code comments, tests and test comments.
 
+## 2. Concurrency, Parallelism and Thread Safety
+
+### 2.1 Architectural Design Goals
+
+The architectural design goals of **Concurrency**, **Parallelism** and **Thread Safety** are addressed through the integration of two private custom types:
+
+- **orderedFloatMechMutex** - Encapsulates a ***sync.Mutex*** object
+- **lockOpsFloatMechMutex** - Coordinates low-level locking and unlocking operations for pairs of ***orderedFloatMechMutex*** objects
+
+### 2.2 Definition of Terms: Concurrency, Parallelism and Thread Safety
+
+#### 2.2.1 Concurrency
+
+Concurrency in software development is the practice of structuring a program so multiple tasks make progress during overlapping time periods, even on a single CPU, by interleaving their execution.
+
+### 2.2.2 Parallelism
+
+Parallelism in software development refers to executing multiple tasks simultaneously—typically across multiple CPU cores—to improve performance, speed, and throughput in compute‑intensive or multi-version development workflows.
+
+##### 2.2.3 Thread Safety
+
+**Thread safety** refers to the property of a function, class, method, or data structure that ensures it can be accessed or modified by multiple threads **concurrently without causing incorrect behavior, race conditions, or data corruption**
+
+### 2.3 Private Custom Type: ***orderedFloatMechMutex***
+
+Encapsulates a ***sync.Mutex*** object and provides a unique ***Identifier (id)*** for each instance of ***orderedFloatMechMutex***. This ***id*** ensures correct processing sequence for mutex locking and unlocking operations.
+
+#### 2.3.1 ***orderedFloatMechMutex*** Source Code
+
+```go
+// Source Code File: orderedFloatMechMutex_0001000.go
+package floatmech
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+// nextOrderedFloatMechMutexID generates globally unique, non-zero
+// lock-ordering identifiers for orderedFloatMechMutex instances.
+var nextOrderedFloatMechMutexID atomic.Uint64
+
+// orderedFloatMechMutex wraps a sync.Mutex together with an
+// immutable, lazily-initialized unique ID so multiple mutexes can
+// always be acquired in a globally consistent order without relying
+// on memory addresses or reflection.
+type orderedFloatMechMutex struct {
+	mu sync.Mutex
+	id atomic.Uint64
+}
+
+// Lock acquires the underlying sync.Mutex and engages a lock.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+func (om *orderedFloatMechMutex) Lock() {
+	om.mu.Lock()
+}
+
+// Unlock releases the underlying sync.Mutex lock.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+func (om *orderedFloatMechMutex) Unlock() {
+	om.mu.Unlock()
+}
+
+// lockID returns the permanent, unique, non-zero lock-ordering
+// identifier for this orderedFloatMechMutex.  Zero-initialized
+// instances are atomically assigned an ID on first call.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// uint64
+// The returned uint64 contains the ID encapsulated in the
+// orderedFloatMechMutex instance.
+func (om *orderedFloatMechMutex) lockID() uint64 {
+
+	if id := om.id.Load(); id != 0 {
+		return id
+	}
+
+	newID := nextOrderedFloatMechMutexID.Add(1)
+
+	// If om.id = 0 - assign om.id the new value of 'newID'
+	if om.id.CompareAndSwap(0, newID) {
+		return newID
+	}
+
+	return om.id.Load()
+}
+
+```
+
+#### 2.3.2 ***orderedFloatMechMutex*** Usage
+
+```go
+// Example: Public Custom Type configured with a orderedFloatMechMutex
+type DecimalFloat struct {
+	mu                     orderedFloatMechMutex // Encapsulates sync.Mutex
+	val                    *big.Float
+	isValid                bool
+	targetFractionalDigits uint
+	prec                   uint
+	mode                   big.RoundingMode
+
+...
+    
+}
+```
 
 
-## 2. ***IsValidNoError()*** Method Design
+
+#### 2.3.3 **IsValid** Method ***orderedFloatMechMutex*** Usage
+
+***IsValidNoError()*** uses ***orderedFloatMechMutex*** to lock and defer the unlocking of the host ***orderedFloatMechMutex*** object through the ***mu*** parent type member variable.
+
+```go
+	df.mu.Lock()
+
+	defer df.mu.Unlock()
+```
+
+
+
+### 2.4 Private Custom Type: ***lockOpsFloatMechMutex***
+
+This private custom type encapsulates low-level methods designed to lock and unlock pairs of ***orderedFloatMechMutex*** objects.
+
+***IsValid*** methods do not use ***lockOpsFloatMechMutex***.
+
+
+
+## 3. ***IsValidNoError()*** Method Design
 
 The following shows an example of a typical ***IsValidNoError()*** method.
 
@@ -84,7 +229,7 @@ The following shows an example of a typical ***IsValidNoError()*** method.
 //
 // # Input Parameters
 //
-// # None
+// None.
 //
 // # Return Parameters
 //
@@ -100,7 +245,7 @@ func (df *DecimalFloat) IsValidNoError() bool {
 
 	defer df.mu.Unlock()
 
-	isValid, err := new(decimalFloatUtil070).isValidOnErrorDecimalFloat(
+	isValid, err := new(decimalFloatUtil100).isValidOnErrorDecimalFloat(
 		df)
 
 	if err != nil || !isValid {
@@ -109,19 +254,20 @@ func (df *DecimalFloat) IsValidNoError() bool {
 
 	return true
 }
+
 ```
 
 ### Key Design Parameters
 
 1. If the pointer receiver (***df***) is 'nil', ***IsValidNoError()*** always returns a boolean value of ***false***.
-2. ***sync.Mutex*** locks are always engaged before calling the private helper method (***isValidOnErrorDecimalFloat()***).
+2. ***orderedFloatMechMutex*** locks are always engaged before calling the private helper method (***isValidOnErrorDecimalFloat()***).
 3. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***.
 4. ***IsValidNoError()*** never calls other public methods on the same custom type in the same source code file. (Reference Skill: go-***coding-style-custom-types-and-methods***)
 5. The called private helper method (***isValidOnErrorDecimalFloat()***) will always return both a boolean value and an error. If the boolean value is ***false***, **OR** if the returned error is non-nil (***error != nil***) , ***IsValidNoError()*** always returns false.   ***IsValidNoError()*** will **ONLY** return a boolean value of ***true*** if the private helper method (***isValidOnErrorDecimalFloat()***) returns both a boolean value of ***true*** **AND** an error equal to nil (***error == nil***).
 
 
 
-## 3. ***IsValidOnError()*** Method Design
+## 4. ***IsValidOnError()*** Method Design
 
 The following shows an example of a typical ***IsValidOnError()*** method.
 
@@ -145,7 +291,7 @@ The following shows an example of a typical ***IsValidOnError()*** method.
 //
 // # Input Parameters
 //
-// # None
+// None.
 //
 // # Return Parameters
 //
@@ -200,7 +346,7 @@ func (df *DecimalFloat) IsValidOnError() (bool, error) {
 
 	defer df.mu.Unlock()
 
-	return new(decimalFloatUtil070).isValidOnErrorDecimalFloat(
+	return new(decimalFloatUtil100).isValidOnErrorDecimalFloat(
 		df)
 }
 ```
@@ -211,18 +357,30 @@ func (df *DecimalFloat) IsValidOnError() (bool, error) {
 2. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***.
 3. ***IsValidOnError()*** never calls other public methods on the same custom type in the same source code file. (Reference Skill: ***go-coding-style-custom-types-and-methods***)
 4. If the pointer receiver (***df***) is 'nil', ***IsValidOnError()*** always returns a non 'nil' error.
-5. ***sync.Mutex*** locks are always engaged before calling the private helper method (***isValidOnErrorDecimalFloat()***).
+5. ***orderedFloatMechMutex*** locks are always engaged before calling the private helper method (***isValidOnErrorDecimalFloat()***).
 6. The called private helper method (***isValidOnErrorDecimalFloat()***) will always return both a boolean value and an error. Both of these values, the boolean value and the error, are returned by ***IsValidOnError()***.
 
 
 
-## 4. ***isValidOnError[Name of Parent Type\]()***
+## 5. ***isValidOnError[Name of Parent Type\]()***
 
 Both public methods ***IsValidNoError()*** and  ***IsValidOnError()*** call a private helper method to perform the actual validation operations. This private helper method is configured on a private custom type located in a lower tier source code file. Typically, ***isValidOnError[Name of Parent Type\]()*** is the only method in this lower tier source code file. This configuration ensures that ***isValidOnError[Name of Parent Type\]()*** will never violate the rule against calling another private method on the same private custom private type in the source code file (Reference Skill ***go-coding-style-custom-types-and-methods*** ) .
 
 The place holder ***[Name of Parent Type\]()*** in the private helper method name ***isValidOnError[Name of Parent Type\]()*** refers to the name of the custom type for which the validation operation will be performed. In the example below ***isValidOnErrorDecimalFloat()*** performs validation on instances of the public custom type ***DecimalFloat***. Public methods ***IsValidNoError()*** and  ***IsValidOnError()***, configured on public custom type ***DecimalFloat***, both call private helper method ***isValidOnErrorDecimalFloat()*** for validation services. 
 
 ```go
+// Source Code File: decimalFloat_0010000.go
+
+package floatmech
+
+import (
+	"fmt"
+
+	ePref "github.com/MikeAustin71/errpref/v2"
+)
+
+type decimalFloatUtil100 struct{}
+
 // isValidOnErrorDecimalFloat performs validation tests on a single
 // DecimalFloat object passed as input parameter 'decFloat'.
 //
@@ -232,15 +390,13 @@ The place holder ***[Name of Parent Type\]()*** in the private helper method nam
 // If the DecimalFloat object is valid, a values of 'true' and 'nil'
 // are returned.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // decFloat *DecimalFloat
 // A pointer to a DecimalFloat object. This object will be subjected
 // to testing to determine if it is valid or invalid.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // bool
 // If input parameter 'decFloat' evaluates as a valid DecimalFloat
@@ -252,14 +408,14 @@ The place holder ***[Name of Parent Type\]()*** in the private helper method nam
 // object, the error return will be set to nil. If 'decFloat' is
 // invalid, this returned error object will contain an error message
 // describing the defect.
-func (decFloatU070 *decimalFloatUtil070) isValidOnErrorDecimalFloat(decFloat *DecimalFloat) (bool, error) {
+func (decFloatU100 *decimalFloatUtil100) isValidOnErrorDecimalFloat(decFloat *DecimalFloat) (bool, error) {
 
 	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
-		"decimal_0007000.go",
-		"decimalFloatUtil070",
+		"decimalFloat_0010000.go",
+		"decimalFloatUtil100",
 		"isValidDecimalFloat()")
 
-	if decFloatU070 == nil {
+	if decFloatU100 == nil {
 
 		return false, errGenericCfg.GetErrorInputParameterNilPointer(
 			"decFloatU070 == nil",
@@ -329,43 +485,17 @@ func (decFloatU070 *decimalFloatUtil070) isValidOnErrorDecimalFloat(decFloat *De
 4. Source Code Comments are always required in accordance with Standard Source Code Comment Conventions as outlined in skill ***go-coding-style-source-code-comments***. 
 5. ***isValidOnError[Name of Parent Type\]()*** never calls other public methods on the same custom type in the same source code file. (Reference Skill: go-***coding-style-custom-types-and-methods***).
 6. If the pointer receiver (***decFloatU070***) is 'nil', ***isValidOnError[Name of Parent Type\]()*** always returns a non 'nil' error.
-7. ***sync.Mutex*** locks are almost never used. ***isValidOnError[Name of Parent Type\]()*** relies on calling public methods to engage ***sync.Mutex*** locks as needed. 
+7. ***orderedFloatMechMutex*** locks are almost never used. ***isValidOnError[Name of Parent Type\]()*** relies on calling public methods to engage ***orderedFloatMechMutex*** locks as needed. 
 
 
 
-## 5. IsValid Methods Always Comply With Standard Error Handling Conventions
+## 6. Temporary Files, Scratch Files, Custom Test Files or Custom Directory Structures
 
-The following the Error Handling Conventions are located in the ***doc.go*** File.
-
-```go
-// # Error Handling Conventions
-//
-// All public and private methods follow the project error-handling
-// conventions defined in skill 'go-coding-style-error-handling'
-// using configurations created via
-// [errpref.ErrorGenericFactory.NewErrorGenericConfig]:
-//
-//   - Nil pointer receivers or arguments produce an
-//     [errpref.ErrorInputParameterNilPointer] error via
-//     [errpref.ErrorGenericFactory.GetErrorInputParameterNilPointer].
-//   - Out-of-range input parameters produce an
-//     [errpref.ErrorInputParameterOutOfRange] error via
-//     [errpref.ErrorGenericFactory.GetErrorInputParameterOutOfRange].
-//   - Subordinate function errors are wrapped in an
-//     [errpref.ErrorFromFunctionCall] error via
-//     [errpref.ErrorGenericFactory.GetErrorFromFunctionCall].
-//   - Validation or internal logic failures produce either a wrapped
-//     validator error or an [errpref.ErrorNativeToFunction] error via
-//     [errpref.ErrorGenericFactory.GetErrorNativeToFunction],
-//     depending on the method.
-//
-// Methods that return (value, error) pairs, where the value is a
-// bool or string, return the zero value alongside the non-nil error.
-```
+If temporary files, scratch files or custom test files or custom directory structures are required, load skill  **`go-coding-style-temporary-files`** and follow the directives.
 
 
 
-## 6. Error Handling Conventions
+## 7. Error Handling Conventions
 
 All public and private methods follow the project error-handling
 conventions defined in skill **`go-coding-style-error-handling`**
@@ -390,22 +520,25 @@ using configurations created via ***ErrorGenericFactory*** identified as
 
 
 
-## **7. Method Calling Constraints**
+## **8. Method Calling Constraints**
 
 *   **NO Public-to-Public Calls**: Public Methods configured on a specific Custom Type **MUST NOT** call other Public Methods on that same Custom Type instance. No exceptions.
 *   **Separation of Concerns**: Custom Types should generally contain either all Public Methods or all Private Methods. If a Public Method needs a helper, put the Private Method in a separate Custom Type source code file. 
 
 
 
-## 8. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+## 9. Method Ordering
 
-### **`go vet`**
+Methods in a source code file should be listed **in alphabetical order by method name**.
 
-Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
 
-### **`gofmt`**
 
-You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
+## 10. After Creating, Modifying or Deleting any Source Code Always Follow These Procedures and Run These Commands
 
-Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user. 
+Load skill ***go-coding-test-guidelines*** and reference:
 
+###  ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`** 
+
+### ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run Tests
+
+### 

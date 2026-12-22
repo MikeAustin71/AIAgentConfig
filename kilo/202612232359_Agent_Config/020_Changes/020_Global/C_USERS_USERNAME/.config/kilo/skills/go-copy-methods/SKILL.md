@@ -23,20 +23,21 @@ description: Use this skill ONLY when configuring copy and clone methods on cust
 
 ## 1. Background
 
-### Copy Methods Are Required
+### 1-a Copy Methods Are Required
 
-When public methods are configured on custom types, and are additionally configured sync.Mutex objects, they cannot be copied using a simple copy operation. 
+When public methods are configured on custom types, and are additionally configured orderedFloatMechMutex which encapsulates a sync.Mutex object. As such, these custom types cannot be copied using a simple copy operation. 
+
+#### Example Public Custom Type
 
 ```go
-// Example: Custom Type configured with a sync.Mutex
+// Example: Public Custom Type configured with a orderedFloatMechMutex
 type DecimalFloat struct {
-	mu                     sync.Mutex
+	mu                     orderedFloatMechMutex // Encapsulates sync.Mutex
 	val                    *big.Float
 	isValid                bool
 	targetFractionalDigits uint
 	prec                   uint
 	mode                   big.RoundingMode
-}
 
 ...
 
@@ -97,9 +98,9 @@ func (df *DecimalFloat) SetTargetFractionalDigits(targetFractionalDigits uint) e
 	}
 
 
-	df.mu.Lock() // <-- sync.Mutex Object
+	df.mu.Lock() // <-- // orderedFloatMechMutex encapsulates sync.Mutex object
 
-	defer df.mu.Unlock() // <-- sync.Mutex Object
+	defer df.mu.Unlock() // <-- orderedFloatMechMutex encapsulates sync.Mutex object
 
 	if targetFractionalDigits > maxFracDigits {
 
@@ -121,6 +122,275 @@ func (df *DecimalFloat) SetTargetFractionalDigits(targetFractionalDigits uint) e
 
  In this custom type configuration, with ***sync.Mutex*** objects , the solution needed to perform copy operations is provided by four separate public methods: ***CloneNoError()*** , ***CloneOnError()***, **CopyIn()** and ***CopyOut()***. Note that ***CloneNoError()*** is the only one of these four methods that does **not** use locking ***sync.Mutex*** objects.
 
+
+
+### 1-b Concurrency, Parallelism and Thread Safety
+
+#### 1-b-1 Architectural Design Goals
+
+The architectural design goals of **Concurrency**, **Parallelism** and **Thread Safety** are addressed through the integration of two private custom types:
+
+- **orderedFloatMechMutex** - Encapsulates a ***sync.Mutex*** object
+- **lockOpsFloatMechMutex** - Coordinates low-level locking and unlocking operations for pairs of ***orderedFloatMechMutex*** objects
+
+#### 1-b-2 Definition of Terms: Concurrency, Parallelism and Thread Safety
+
+##### Concurrency
+
+Concurrency in software development is the practice of structuring a program so multiple tasks make progress during overlapping time periods, even on a single CPU, by interleaving their execution.
+
+##### 1-b-2.1 Parallelism
+
+Parallelism in software development refers to executing multiple tasks simultaneously—typically across multiple CPU cores—to improve performance, speed, and throughput in compute‑intensive or multi-version development workflows.
+
+##### 1-b-2.2 Thread Safety
+
+**Thread safety** refers to the property of a function, class, method, or data structure that ensures it can be accessed or modified by multiple threads **concurrently without causing incorrect behavior, race conditions, or data corruption**
+
+### 1-c Private Custom Type: ***orderedFloatMechMutex***
+
+Encapsulates a sync.Mutex object and provides a unique ***Identifier (id)*** for each instance of ***orderedFloatMechMutex***. This ***id*** ensures correct processing sequence for mutex locking and unlocking operations.
+
+***orderedFloatMechMutex*** Source Code
+
+```go
+// Source Code File: orderedFloatMechMutex_0001000.go
+package floatmech
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+// nextOrderedFloatMechMutexID generates globally unique, non-zero
+// lock-ordering identifiers for orderedFloatMechMutex instances.
+var nextOrderedFloatMechMutexID atomic.Uint64
+
+// orderedFloatMechMutex wraps a sync.Mutex together with an
+// immutable, lazily-initialized unique ID so multiple mutexes can
+// always be acquired in a globally consistent order without relying
+// on memory addresses or reflection.
+type orderedFloatMechMutex struct {
+	mu sync.Mutex
+	id atomic.Uint64
+}
+
+// Lock acquires the underlying sync.Mutex and engages a lock.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+func (om *orderedFloatMechMutex) Lock() {
+	om.mu.Lock()
+}
+
+// Unlock releases the underlying sync.Mutex lock.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+func (om *orderedFloatMechMutex) Unlock() {
+	om.mu.Unlock()
+}
+
+// lockID returns the permanent, unique, non-zero lock-ordering
+// identifier for this orderedFloatMechMutex.  Zero-initialized
+// instances are atomically assigned an ID on first call.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// uint64
+// The returned uint64 contains the ID encapsulated in the
+// orderedFloatMechMutex instance.
+func (om *orderedFloatMechMutex) lockID() uint64 {
+
+	if id := om.id.Load(); id != 0 {
+		return id
+	}
+
+	newID := nextOrderedFloatMechMutexID.Add(1)
+
+	// If om.id = 0 - assign om.id the new value of 'newID'
+	if om.id.CompareAndSwap(0, newID) {
+		return newID
+	}
+
+	return om.id.Load()
+}
+
+```
+
+##### ***orderedFloatMechMutex*** Usage
+
+```go
+// Example: Public Custom Type configured with a orderedFloatMechMutex
+type DecimalFloat struct {
+	mu                     orderedFloatMechMutex // Encapsulates sync.Mutex
+	val                    *big.Float
+	isValid                bool
+	targetFractionalDigits uint
+	prec                   uint
+	mode                   big.RoundingMode
+
+...
+    
+}
+```
+
+
+
+### 1-d Private Custom Type: ***lockOpsFloatMechMutex***
+
+This private custom type encapsulates low-level methods designed to lock and unlock pairs of ***orderedFloatMechMutex*** objects.
+
+These locking and unlocking operations on ***sync.Mutex*** objects encapsulated by ***orderedFloatMechMutex*** present challenges in that the order of mutex locking and unlocking can lead to deadlocks. The situation is further complicated by the ***go*** garbage collector which can alter pointer addresses. The risk of deadlocks is mitigated by passing ***orderedFloatMechMutex*** objects to private methods on type ***lockOpsFloatMechMutex*** for purposes of locking and unlocking operations. This combination of passing ***orderedFloatMechMutex*** to ***lockOpsFloatMechMutex*** private methods ensures that lower pointer addresses are locked first and that when unlocking the mutex, lower pointer addresses are unlocked last.
+
+##### ***lockOpsFloatMechMutex*** Source Code
+
+```go
+// Source Code File: lockOpsFloatMechMutex_0001000.go
+
+package floatmech
+
+import ePref "github.com/MikeAustin71/errpref/v2"
+
+// lockOpsFloatMechMutex encapsulates methods designed to lock and
+// unlock pairs of orderedFloatMechMutex objects.
+//
+// Type orderedFloatMechMutex is located in source code file
+// orderedFloatMechMutex_0001000.go.
+type lockOpsFloatMechMutex struct{}
+
+// lockOrderedFloatMechMutexPair acquires two orderedFloatMechMutex instances in
+// strictly ascending lockID() order.
+func (lockOps *lockOpsFloatMechMutex) lockOrderedFloatMechMutexPair(a *orderedFloatMechMutex, b *orderedFloatMechMutex) error {
+
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"orderedFloatMechMutex_0002000.go",
+		"lockOpsFloatMechMutex",
+		"lockOrderedFloatMechMutexPair()")
+
+	if lockOps == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"lockOps", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'lockOps' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' is a nil pointer")
+	}
+
+	if a == b {
+
+		a.Lock()
+
+		return nil
+	}
+
+	if a.lockID() < b.lockID() {
+
+		a.Lock()
+
+		b.Lock()
+
+		return nil
+	}
+
+	b.Lock()
+
+	a.Lock()
+
+	return nil
+}
+
+// unlockOrderedFloatMechMutexPair releases two orderedFloatMechMutex instances in
+// the exact reverse order in which lockOrderedFloatMechMutexPair acquired
+// them.
+func (lockOps *lockOpsFloatMechMutex) unlockOrderedFloatMechMutexPair(
+	a *orderedFloatMechMutex, b *orderedFloatMechMutex) error {
+
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"orderedFloatMechMutex_0002000.go",
+		"lockOpsFloatMechMutex",
+		"unlockOrderedFloatMechMutexPair()")
+
+	if lockOps == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"lockOps", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'lockOps' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' is a nil pointer")
+	}
+
+	if a == b {
+
+		a.Unlock()
+
+		return nil
+	}
+
+	if a.lockID() < b.lockID() {
+
+		b.Unlock()
+
+		a.Unlock()
+
+		return nil
+	}
+
+	a.Unlock()
+
+	b.Unlock()
+
+	return nil
+}
+
+```
+
+
+
 ## 2. The Copy Operations Workhorse - ***cloneInto()***
 
 All of the public copy operations call a single private helper method configured on a private custom type located in a lower tier source code file. This method is named, ***cloneInto()***.
@@ -128,6 +398,14 @@ All of the public copy operations call a single private helper method configured
 An example of ***cloneInto()*** is shown below:
 
 ```go
+package floatmech
+
+import (
+	"math/big"
+
+	ePref "github.com/MikeAustin71/errpref/v2"
+)
+
 type decimalFloatUtil060 struct{}
 
 // cloneInto deep-copies the validated member variable values of
@@ -169,8 +447,8 @@ type decimalFloatUtil060 struct{}
 func (decFloatU060 *decimalFloatUtil060) cloneInto(source *DecimalFloat, dest *DecimalFloat) error {
 
 	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
-		"decimal_0007000.go",
-		"decimalFloatUtil070",
+		"decimal_0006000.go",
+		"decimalFloatUtil060",
 		"isValidDecimalFloat()")
 
 	if decFloatU060 == nil {
@@ -207,7 +485,8 @@ func (decFloatU060 *decimalFloatUtil060) cloneInto(source *DecimalFloat, dest *D
 			"Error: Input parameter 'dest' is a nil pointer")
 	}
 
-	isValid, err := new(decimalFloatUtil070).isValidOnErrorDecimalFloat(source)
+	// cloneInto() ALWAYS validates the source object
+	isValid, err := new(decimalFloatUtil100).isValidOnErrorDecimalFloat(source)
 
 	if !isValid || err != nil {
 
@@ -231,6 +510,7 @@ func (decFloatU060 *decimalFloatUtil060) cloneInto(source *DecimalFloat, dest *D
 
 	return nil
 }
+
 ```
 
 This particular example of ***cloneInto()*** is located in source code file **`decimalFloat_0006000.go`**, a lower tier source code file. By isolating ***cloneInto()*** as the single method in this source code file, ***cloneInto()*** now has the flexibility to call other helper methods as needed. Other methods could be housed in **`decimalFloat_0006000.go`**, but all methods in that file must not violate the rule against calling helper methods on the same custom type. Such helper methods may only call other helper methods on other types. 
@@ -243,7 +523,7 @@ This particular example of ***cloneInto()*** is located in source code file **`d
 
 ### Key Points
 
-1. The ***CloneNoError()*** method is unique in that is does not require, and does not use, locking ***sync.Mutex*** objects. 
+1. The ***CloneNoError()*** method is unique in that is does not require, and does not use. locking ***orderedFloatMechMutex*** objects. 
 2. The ***CloneNoError()*** method does not return an ***error*** object. If errors are identified, ***CloneNoError()*** returns an invalid version of the cloned object.
 3. ***CloneNoError()*** methods should be configured as shown in the example below:
 
@@ -264,13 +544,11 @@ This particular example of ***cloneInto()*** is located in source code file **`d
 // clone is a brand-new object owned exclusively by the caller and is
 // not locked.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // *DecimalFloat
 // Pointer to a newly created DecimalFloat object containing
@@ -307,7 +585,6 @@ func (df *DecimalFloat) CloneNoError() *DecimalFloat {
 
 	return cloned
 }
-
 ```
 
 
@@ -316,11 +593,11 @@ func (df *DecimalFloat) CloneNoError() *DecimalFloat {
 
 ### Key Points
 
-1. ***CloneOnError()*** methods require locking ***sync.Mutex*** objects.
+1. ***CloneOnError()*** methods require locking ***orderedFloatMechMutex*** objects.
 2. ***CloneOnError()*** methods should be configured as shown in the example below:
 
 ```go
-// Clone returns a newly created *DecimalFloat object which is an
+// CloneOnError returns a newly created *DecimalFloat object which is an
 // exact clone of the host DecimalFloat object.
 //
 // The clone's 'val' is a deep copy of the host's 'big.Float',
@@ -329,13 +606,11 @@ func (df *DecimalFloat) CloneNoError() *DecimalFloat {
 // The returned clone is a brand-new object owned exclusively by
 // the caller and is not locked.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-// # None
+// None.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
 // *DecimalFloat
 // Pointer to a newly created DecimalFloat object containing
@@ -343,7 +618,10 @@ func (df *DecimalFloat) CloneNoError() *DecimalFloat {
 // DecimalFloat object.
 //
 // error
-func (df *DecimalFloat) Clone() (*DecimalFloat, error) {
+// If errors are encountered during the cloning process, this
+// returned error object contains an appropriate error message.
+// Otherwise, this return parameter is set to 'nil'.
+func (df *DecimalFloat) CloneOnError() (*DecimalFloat, error) {
 
 	// NewErrorGenericConfig()
 	//
@@ -356,7 +634,7 @@ func (df *DecimalFloat) Clone() (*DecimalFloat, error) {
 	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
 		"decimalFloat_0001000.go",
 		"DecimalFloat",
-		"Clone()")
+		"CloneOnError()")
 
 	if df == nil {
 
@@ -381,30 +659,34 @@ func (df *DecimalFloat) Clone() (*DecimalFloat, error) {
 			"Error: Pointer Receiver 'df' is a nil pointer")
 	}
 
-	df.mu.Lock()
+	df.mu.Lock() // Lock orderedFloatMechMutex object
 
-	defer df.mu.Unlock()
+	defer df.mu.Unlock() // Defer unlocking of orderedFloatMechMutex object
 
 	cloned := new(DecimalFloat)
 
-	if df.val == nil {
+	err := new(decimalFloatUtil060).cloneInto(df, cloned)
 
-		return cloned, errGenericCfg.GetErrorInputParameterNilPointer(
-			"df.val == nil",
-			"",
-			"",
-			"",
-			"host member variable 'val' is a nil pointer",
-			"Error: host 'df' member variable 'val' is a nil pointer")
+	if err != nil {
+
+		// GetErrorFromFunctionCall()
+		//
+		// func (egc *ErrorGenericFactory) GetErrorFromFunctionCall(
+		//    calledFunctionType string,
+		//    calledFunction string,
+		//    errorContext string,
+		//    errorMessage string,
+		//    returnedCalledFunctionError error) error
+		//
+		// Adds error context to errors returned by other
+		// Functions.
+		return new(DecimalFloat), errGenericCfg.GetErrorFromFunctionCall(
+			"decimalFloatUtil060",
+			"cloneInto(df, cloned)",
+			"Copy df (a.k.a. 'source) -> cloned (a.k.a. 'destination')",
+			"Copy operation failed",
+			err)
 	}
-
-	cloned.val = new(big.Float).SetPrec(df.prec).SetMode(df.val.Mode()).Set(df.val)
-
-	cloned.targetFractionalDigits = df.targetFractionalDigits
-
-	cloned.prec = df.prec
-
-	cloned.mode = df.mode
 
 	return cloned, nil
 }
@@ -419,9 +701,9 @@ func (df *DecimalFloat) Clone() (*DecimalFloat, error) {
 
 ### Key Points
 
-1. **CopyIn()** methods are always configured with locking ***sync.Mutex*** objects.
-2. ***CopyIn()*** methods always lock the ***sync.Mutex*** object on the host object.
-3. **CopyIn()** methods always lock the ***sync.Mutex*** object on the incoming ***copySource*** object as shown in the following example. 
+1. **CopyIn()** methods are always configured with pairs of locking ***orderedFloatMechMutex*** objects.
+2. ***CopyIn()*** methods always lock the ***orderedFloatMechMutex*** object on the host object.
+3. **CopyIn()** methods always lock the ***orderedFloatMechMutex*** object on the incoming ***copySource*** object as shown in the following example. 
 4. **CopyIn()** methods should be configured as shown in the example below:
 
 ```go
@@ -430,19 +712,22 @@ func (df *DecimalFloat) Clone() (*DecimalFloat, error) {
 // structure member variables of the host, or receiving,
 // 'DecimalFloat' object.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
 // copySource *DecimalFloat
-// 'Member variable values from this DecimalFloat object will
+// Member variable values from this DecimalFloat object will
 // be copied into the corresponding member variables of the
-// host, or receiving, DecimalFloat object.'
+// host, or receiving, DecimalFloat object.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
-// error
-func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
+// err error
+// If this method completes successfully, this error parameter is set
+// to 'nil'. Otherwise, it is configured with an appropriate error
+// message.
+func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) (err error) {
+
+	err = nil
 
 	// NewErrorGenericConfig()
 	//
@@ -480,10 +765,6 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 			"Error: Pointer Receiver 'df' is a nil pointer")
 	}
 
-	df.mu.Lock()
-
-	defer df.mu.Unlock()
-
 	if copySource == nil {
 
 		// func (egc *ErrorGenericFactory) GetErrorInputParameterNilPointer(
@@ -505,13 +786,49 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 			"Error: Input parameter 'copySource' is a nil pointer")
 	}
 
-	copySource.mu.Lock()
+	// Host Decimal Float Object and 'copyDestination' object are
+	// the same object.
+	if copySource == df {
+		// err = nil
+		return err
+	}
 
-	defer copySource.mu.Unlock()
+	lockFuncPtr := new(decimalFloatUtil070)
 
-	err := new(decimalFloatUtil060).cloneInto(copySource, df)
+	// Lock both Host and 'copySource' orderedFloatMechMutex
+	// objects in proper sequence.
+	err2 := lockFuncPtr.lockPairDecimalFloatTypes(df, copySource)
 
-	if err != nil {
+	if err2 != nil {
+
+		err = errGenericCfg.GetErrorFromFunctionCall(
+			"decimalFloatUtil100",
+			"lockPairDecimalFloatTypes((df, copySource)",
+			"",
+			"'lock' operation failed",
+			err2)
+
+		return err
+	}
+
+	var unlockErr error
+
+	defer func() {
+
+		// Defer unlocking of both Host and 'copySource'
+		// orderedFloatMechMutex objects. The object pair
+		// will be unlocked in proper sequence on exit.
+		unlockErr = lockFuncPtr.unlockPairDecimalFloatTypes(df, copySource)
+
+		err = errors.Join(err, unlockErr)
+
+	}()
+
+	// Perform the copy operation. 'copySource' will be
+	// validated by 'cloneInto()'.
+	err2 = new(decimalFloatUtil060).cloneInto(copySource, df)
+
+	if err2 != nil {
 
 		// GetErrorFromFunctionCall()
 		//
@@ -524,15 +841,15 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 		//
 		// Adds error context to errors returned by other
 		// Functions.
-		return errGenericCfg.GetErrorFromFunctionCall(
+		err = errGenericCfg.GetErrorFromFunctionCall(
 			"decimalFloatUtil060",
 			"cloneInto(copySource, df)",
 			"Copy copySource -> df (a.k.a. Copy Destination)",
 			"Copy operation failed",
-			err)
+			err2)
 	}
 
-	return nil
+	return err
 }
 
 ```
@@ -545,9 +862,10 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 
 ### Key Points
 
-1. **CopyOut()** methods require locking ***sync.Mutex*** objects.
-2. **CopyOut()** methods always lock the ***sync.Mutex*** object on the outgoing ***copyDestination*** object as shown in the following example. 
-3. **CopyOut()** methods should be configured as shown in the example below:
+1. **CopyOut()** methods require locking ***orderedFloatMechMutex*** objects.
+2. **CopyOut** methods always lock the ***orderedFloatMechMutex*** object on the host or source object.
+3. **CopyOut()** methods always lock the ***orderedFloatMechMutex*** object on the outgoing ***copyDestination*** object as shown in the following example. 
+4. **CopyOut()** methods should be configured as shown in the example below:
 
 ```go
 // CopyOut receives an outgoing 'DecimalFloat' object (copyDestination)
@@ -555,19 +873,22 @@ func (df *DecimalFloat) CopyIn(copySource *DecimalFloat) error {
 // the structure member variables of this copyDestination 'DecimalFloat'
 // object.
 //
-// Input Parameters
-// ----------------
+// # Input Parameters
 //
-//	copyDestination *DecimalFloat
-//	  Member variable values from the host (source) DecimalFloat
-//	  object will be copied into corresponding member variables
-//	  of the copyDestination DecimalFloat object.
+// copyDestination *DecimalFloat
+// Member variable values from the host (source) DecimalFloat
+// object will be copied into corresponding member variables
+// of the copyDestination DecimalFloat object.
 //
-// Return Parameters
-// -----------------
+// # Return Parameters
 //
-//	error
-func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
+// err error
+// If this method completes successfully, this error parameter is set
+// to 'nil'. Otherwise, it is configured with an appropriate error
+// message.
+func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) (err error) {
+
+	err = nil
 
 	// NewErrorGenericConfig()
 	//
@@ -592,7 +913,7 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 		//    errorContext string,
 		//    errorMessage string) error
 		//
-		// Formats erorr message and error context for nil pointers
+		// Formats error message and error context for nil pointers
 		// passed as Function input parameters.
 		return errGenericCfg.GetErrorInputParameterNilPointer(
 			"df == nil",
@@ -603,10 +924,6 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 			"Error: Pointer Receiver 'df' is a nil pointer")
 
 	}
-
-	df.mu.Lock()
-
-	defer df.mu.Unlock()
 
 	if copyDestination == nil {
 
@@ -629,13 +946,48 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 			"Error: Input parameter 'copyDestination' is a nil pointer")
 	}
 
-	copyDestination.mu.Lock()
+	// Host Decimal Float Object and 'copyDestination' object are
+	// the same object.
+	if copyDestination == df {
+		// err = nil
+		return err}
 
-	defer copyDestination.mu.Unlock()
+	lockFuncPtr := new(decimalFloatUtil070)
 
-	err := new(decimalFloatUtil060).cloneInto(df, copyDestination)
+	// Lock both Host and 'copySource' orderedFloatMechMutex
+	// objects in proper sequence.
+	err2 := lockFuncPtr.lockPairDecimalFloatTypes(df, copyDestination)
 
-	if err != nil {
+	if err2 != nil {
+
+		err = errGenericCfg.GetErrorFromFunctionCall(
+			"decimalFloatUtil100",
+			"lockPairDecimalFloatTypes((df, copySource)",
+			"",
+			"'lock' operation failed",
+			err2)
+
+		return err
+	}
+
+	var unlockErr error
+
+	defer func() {
+
+		// Defer unlocking of both Host and 'copyDestination'
+		// orderedFloatMechMutex objects. The object pair
+		// will be unlocked in proper sequence on exit.
+		unlockErr = lockFuncPtr.unlockPairDecimalFloatTypes(df, copyDestination)
+
+		err = errors.Join(err, unlockErr)
+
+	}()
+
+	// Perform the copy operation. 'df' (copy source) will
+	// be validated by 'cloneInto()'.
+	err2 = new(decimalFloatUtil060).cloneInto(df, copyDestination)
+
+	if err2 != nil {
 
 		// GetErrorFromFunctionCall()
 		//
@@ -648,21 +1000,173 @@ func (df *DecimalFloat) CopyOut(copyDestination *DecimalFloat) error {
 		//
 		// Adds error context to errors returned by other
 		// Functions.
-		return errGenericCfg.GetErrorFromFunctionCall(
+		err = errGenericCfg.GetErrorFromFunctionCall(
 			"decimalFloatUtil060",
 			"cloneInto(df, copyDestination)",
 			"Copy df (a.k.a. 'source) -> copyDestination",
 			"Copy operation failed",
-			err)
+			err2)
 	}
 
-	return nil
+	return err
 }
 ```
 
 
 
-## 7. Error Handling Conventions
+## 7. ***CopyIn()*** and ***CopyOut*** Depend On Locking/Unlocking Pairs of ***orderedFloatMechMutex*** in Proper Sequence
+
+Public methods ***CopyIn()*** and ***CopyOut*** lock and unlock pairs of ***orderedFloatMechMutex*** objects for incoming and host objects of the same type. These locking and unlocking operations on the encapsulated ***sync.Mutex*** object present challenges in that the order of mutex locking and unlocking can lead to deadlocks. This situation is further complicated by the ***go*** Garbage Collector which can alter the values of pointer addresses. ***orderedFloatMechMutex*** objects (Section 1-c above) processed by ***lockOpsFloatMechMutex*** methods (Section 1-d above) eliminate these pointer address sequencing risks. Calling private methods on type ***lockOpsFloatMechMutex***, and passing ***orderedFloatMechMutex*** objects is therefore essential to eliminate potential deadlock conditions. 
+
+To ensure error free mutex locking and unlocking operations, all  public ***CopyIn()*** and ***CopyOut()*** methods must call into private helper methods designed to process their specific parent types (***DecimalFloat*** in this example).
+
+The private helper methods ***lockPairDecimalFloatTypes()*** and ***unlockPairDecimalFloatTypes()*** call low level private methods on the ***lockOpsFloatMechMutex*** type to perform error free locking and unlocking operations on ***orderedFloatMechMutex*** objects.
+
+The private helper methods ***lockPairDecimalFloatTypes()*** and ***unlockPairDecimalFloatTypes()*** must always be configured on a private custom type accessible by the public parent type (***DecimalFloat*** in this example) and must always be structured as shown in the sample code below:
+
+```go
+// Source Code File:decimalFloat_0007000.go"
+
+package floatmech
+
+import ePref "github.com/MikeAustin71/errpref/v2"
+
+type decimalFloatUtil070 struct{}
+
+func (decFloatU070 *decimalFloatUtil070) lockPairDecimalFloatTypes(
+	a *DecimalFloat, b *DecimalFloat) error {
+
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"decimalFloat_0007000.go",
+		"decimalFloatUtil070",
+		"lockPairDecimalFloatTypes()")
+
+	if decFloatU070 == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"decFloatU070", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'decFloatU100' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' (*DecimalFloat) is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' (*DecimalFloat) is a nil pointer")
+	}
+
+	err := new(lockOpsFloatMechMutex).lockOrderedFloatMechMutexPair(&a.mu, &b.mu)
+
+	if err != nil {
+
+		return errGenericCfg.GetErrorFromFunctionCall(
+			"lockOpsFloatMechMutex",
+			"lockOrderedFloatMechMutexPair(&a.mu, &b.mu)",
+			"",
+			"",
+			err)
+
+	}
+
+	return nil
+}
+
+// unlockPairNumericSignTypes releases the mutexes acquired by the
+// decimalFloatUtil070.lockPairDecimalFloatTypes() helper.  Because
+// Go's sync.Mutex is a LIFO stack for deferred unlocks, this
+// function is called via defer from the methods that acquire the
+// locks, guaranteeing both mutexes are released in the reverse order
+// of acquisition.
+//
+// This helper must only be called after a successful call to
+// decimalFloatUtil070.lockPairDecimalFloatTypes() with the same two
+// object pointers.
+//
+// # Input Parameters
+//
+// a *DecimalFloat
+// Pointer to an instance of Decimal Float. The orderedFloatMechMutex
+// object, a.mu, will be unlocked in the proper sequence with b.mu.
+//
+// b *DecimalFloat
+// Pointer to an instance of Decimal Float. The orderedFloatMechMutex
+// object, b.mu, will be unlocked in the proper sequence with a.mu.
+//
+// # Return Parameters
+//
+// error
+// Set to 'nil' if the method completes successfully and no error
+// conditions are encountered. Otherwise, this parameter returns
+// an 'error' object encapsulating an appropriate error message.
+func (decFloatU070 *decimalFloatUtil070) unlockPairDecimalFloatTypes(
+	a *DecimalFloat, b *DecimalFloat) error {
+
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"decimalFloat_0007000.go",
+		"decFloatU070",
+		"unlockPairDecimalFloatTypes()")
+
+	if decFloatU070 == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"decFloatU100", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'decFloatU100' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' (*DecimalFloat) is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' (*DecimalFloat) is a nil pointer")
+	}
+
+	err := new(lockOpsFloatMechMutex).unlockOrderedFloatMechMutexPair(&a.mu, &b.mu)
+
+	if err != nil {
+
+		return errGenericCfg.GetErrorFromFunctionCall(
+			"lockOpsFloatMechMutex",
+			"unlockOrderedFloatMechMutexPair(&a.mu, &b.mu)",
+			"",
+			"",
+			err)
+
+	}
+
+	return nil
+}
+
+```
+
+
+
+## 8. Temporary Files, Scratch Files, Custom Test Files or Custom Directory Structures
+
+If temporary files, scratch files or custom test files or custom directory structures are required, load skill  **`go-coding-style-temporary-files`** and follow the directives.
+
+
+
+## 9. Error Handling Conventions
 
 All public and private methods follow the project error-handling
 conventions defined in skill 'go-coding-style-error-handling'
@@ -687,21 +1191,24 @@ using configurations created via ***ErrorGenericFactory*** identified as
 
 
 
-## **8. Method Calling Constraints**
+## **10. Method Calling Constraints**
 
 *   **NO Public-to-Public Calls**: Public Methods configured on a specific Custom Type **MUST NOT** call other Public Methods on that same Custom Type instance. No exceptions.
 *   **Separation of Concerns**: Custom Types should generally contain either all Public Methods or all Private Methods. If a Public Method needs a helper, put the Private Method in a separate Custom Type source code file. 
 
 
 
-## 9. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+## 11. Method Ordering
 
-### **`go vet`**
+Methods in a source code file should be listed **in alphabetical order by method name**.
 
-Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
 
-### **`gofmt`**
 
-You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
+## 12. After Creating, Modifying or Deleting any Source Code Always Follow These Procedures and Run These Commands
 
-Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user.  
+Load skill ***go-coding-test-guidelines*** and reference:
+
+###  ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`** 
+
+### ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run Tests
+

@@ -7,7 +7,7 @@ description: Use this skill ONLY when creating or refactoring Enumerations (a.k.
 
 ## Agent Directive
 
-> **MANDATORY**: When creating or refactoring Go code, AI Agents must adhere to the conventions in this skill for declaring, initializing, and managing enumerated types (a.k.a. enums). The canonical reference implementations are types ***LeadingNumericSignType*** (source files `floatmech\leadingNumericSignType_0001000.go` … `_0006000.go`) and ***NumericSignType*** (source files `floatmech\numericSignType_0001000.go` … `_0006000.go`). Every new enumeration, and every refactored enumeration, MUST mimic the architectural design described here.
+> **MANDATORY**: When creating or refactoring Go code, AI Agents must adhere to the conventions in this skill for declaring, initializing, and managing enumerated types (a.k.a. enums). The canonical reference implementation is ***NumericSignType*** (source files `floatmech\numericSignType_0001000.go` … `_0006000.go`). Every new enumeration, and every refactored enumeration, MUST mimic the architectural design described here.
 
 ---
 
@@ -25,15 +25,15 @@ Each enumeration is implemented as **two distinct types** working together:
 
    ```go
    type NumericSignType struct {
-       mu        sync.Mutex
-       isValid   bool
-       signState NumericSignState
+   	mu        orderedFloatMechMutex
+   	isValid   bool
+   	signState NumericSignState
    }
    ```
 
 Advantages of this design over the previous design:
 
-- **Thread safety**: The `sync.Mutex` guarantees concurrent readers and writers never observe a partially-updated state.
+- **Thread safety**: The `orderedFloatMechMutex` guarantees concurrent readers and writers never observe a partially-updated state.
 - **Explicit validity**: The `isValid` flag tracks whether the encapsulated value currently evaluates as valid, and validation logic is centralized in dedicated private utility types.
 - **Separation of concerns**: All internal helpers live in dedicated unexported utility struct types, each in its own source code file, so public methods never depend on each other.
 - **Nil-safety**: Every public and private method tolerates a nil pointer receiver and/or nil input parameters by returning a zero value plus an error (or a benign zero value) instead of panicking.
@@ -53,6 +53,7 @@ An enumeration is spread across a family of numbered source code files following
 | `<enumerationName>_0004000.go` | Private utility type `<enumerationName>Util040` — invalidation (reset to invalid state). |
 | `<enumerationName>_0005000.go` | Private utility type `<enumerationName>Util050` — state accessor (getter/setter); assumes the mutex is already locked by the caller. |
 | `<enumerationName>_0006000.go` | Private utility type `<enumerationName>Util060` — deep copy (`cloneInto`). |
+| `<enumerationName>_0007000.go` | Private utility type `<enumerationName>Util070` — locking and unlocking mutexes |
 
 Rules:
 
@@ -245,37 +246,93 @@ All methods on the container struct type use **pointer receivers**, except the e
 **Two-object methods MUST use the global lock-order helpers** (Section 9) rather than hand-rolled lock sequences. The `AreEqual()` example below shows the full method shape: nil checks first, then the identical-pointer guard, then `lockPair()`/`unlockPair()`:
 
 ```go
-func (nst *NumericSignType) AreEqual(guestValue *NumericSignType) (bool, error) {
+func (nst *NumericSignType) AreEqual(guestValue *NumericSignType) (areEqual bool, err error) {
 
-    errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
-        "numericSignType_0001000.go",
-        "NumericSignType",
-        "AreEqual()")
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"numericSignType_0001000.go",
+		"NumericSignType",
+		"AreEqual()")
 
-    if nst == nil {
-        return false,
-            errGenericCfg.GetErrorInputParameterNilPointer(
-                "nst", "", "", "",
-                "Invalid method pointer receiver",
-                "Error: Pointer receiver is 'nil'")
-    }
+	areEqual = false
 
-    if guestValue == nil {
-        return false, errGenericCfg.GetErrorInputParameterNilPointer(
-            "guestValue", "", "", "",
-            "Invalid method input parameter",
-            "Error: Input parameter 'guestValue' is a nil pointer")
-    }
+	err = nil
 
-    if nst == guestValue {
-        return true, nil
-    }
+	if nst == nil {
 
-    lockPair(nst, guestValue)
+		err = errGenericCfg.GetErrorInputParameterNilPointer(
+			"nst", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'nst' is 'nil'")
 
-    defer unlockPair(nst, guestValue)
+		return areEqual, err
+	}
 
-    return nst.signState == guestValue.signState, nil
+	if guestValue == nil {
+
+		err = errGenericCfg.GetErrorInputParameterNilPointer(
+			"guestValue", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'guestValue' is a nil pointer")
+
+		return areEqual, err
+	}
+
+	if nst == guestValue {
+
+		areEqual = true
+
+		return areEqual, err
+	}
+
+    // numericSignTypeUtil070 located in source code file:
+    // numericSignType_0007000.go
+	lockFuncPtr := new(numericSignTypeUtil070)
+
+    // host and guestValue mutexes are locked together, in
+    // sequence.
+	err = lockFuncPtr.lockPairNumericSignTypes(nst, guestValue)
+
+	if err != nil {
+
+		areEqual = false
+
+		return areEqual, err
+	}
+
+	var unlockErr error
+
+	defer func() {
+        
+	    // host and guestValue mutexes are unlocked together, in
+    	// sequence.
+		unlockErr = lockFuncPtr.unlockPairNumericSignTypes(nst, guestValue)
+
+		err = errors.Join(err, unlockErr)
+
+	}()
+
+	if !nst.isValid {
+
+		areEqual = false
+
+		return areEqual, err
+	}
+
+	if !guestValue.isValid {
+
+		areEqual = false
+
+		return areEqual, err
+	}
+
+	if nst.signState == guestValue.signState {
+
+		areEqual = true
+
+		err = nil
+	}
+
+	return areEqual, err
 }
 ```
 
@@ -286,7 +343,7 @@ Nil-safety expectations:
 - Void methods (setters) return immediately when the receiver is nil.
 - Private utility methods are nil-receiver tolerant as well.
 
-**The identical-pointer (self-instance) guard is MANDATORY.** Because `sync.Mutex` is non-reentrant, any method that locks **two** objects — the host and a peer — will **self-deadlock** when both pointers reference the same instance. Every method with this shape must compare pointers *before* acquiring any locks:
+**The identical-pointer (self-instance) guard is MANDATORY.** Because `orderedFloatMechMutex` is non-reentrant, any method that locks **two** objects — the host and a peer — will **self-deadlock** when both pointers reference the same instance. Every method with this shape must compare pointers *before* acquiring any locks:
 
 - **AreEqual** — `if nst == guestValue { return true, nil }` before locking. A self-comparison is trivially equal; locking would deadlock.
 - **CopyIn** — `if copySource == nst { return nil }` before locking. Self-copy is a no-op.
@@ -301,71 +358,409 @@ Rules:
 
 ---
 
-## 9. Mutex and Locking Conventions
+## 9. Concurrency, Parallelism and Thread Safety
+
+#### 9.1 Architectural Design Goals
+
+The architectural design goals of **Concurrency**, **Parallelism** and **Thread Safety** are addressed through the integration of two public custom types:
+
+- **orderedFloatMechMutex** - Encapsulates a ***sync.Mutex*** object
+- **lockOpsFloatMechMutex** - Coordinates low-level locking and unlocking operations for pairs of ***orderedFloatMechMutex*** objects
+
+#### 9.2 Definition of Terms: Concurrency, Parallelism and Thread Safety
+
+##### Concurrency
+
+Concurrency in software development is the practice of structuring a program so multiple tasks make progress during overlapping time periods, even on a single CPU, by interleaving their execution.
+
+##### 1-b-2.1 Parallelism
+
+Parallelism in software development refers to executing multiple tasks simultaneously—typically across multiple CPU cores—to improve performance, speed, and throughput in compute‑intensive or multi-version development workflows.
+
+##### 1-b-2.2 Thread Safety
+
+**Thread safety** refers to the property of a function, class, method, or data structure that ensures it can be accessed or modified by multiple threads **concurrently without causing incorrect behavior, race conditions, or data corruption**
+
+### 9.3 Private Custom Type: ***orderedFloatMechMutex***
+
+Encapsulates a sync.Mutex object and provides a unique ***Identifier (id)*** for each instance of ***orderedFloatMechMutex***. This ***id*** ensures correct processing sequence for mutex locking and unlocking operations.
+
+***orderedFloatMechMutex*** Source Code
+
+```go
+// Source Code File: orderedFloatMechMutex_0001000.go
+package floatmech
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+// nextOrderedFloatMechMutexID generates globally unique, non-zero
+// lock-ordering identifiers for orderedFloatMechMutex instances.
+var nextOrderedFloatMechMutexID atomic.Uint64
+
+// orderedFloatMechMutex wraps a sync.Mutex together with an
+// immutable, lazily-initialized unique ID so multiple mutexes can
+// always be acquired in a globally consistent order without relying
+// on memory addresses or reflection.
+type orderedFloatMechMutex struct {
+	mu sync.Mutex
+	id atomic.Uint64
+}
+
+// Lock acquires the underlying sync.Mutex and engages a lock.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+func (om *orderedFloatMechMutex) Lock() {
+	om.mu.Lock()
+}
+
+// Unlock releases the underlying sync.Mutex lock.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// None.
+func (om *orderedFloatMechMutex) Unlock() {
+	om.mu.Unlock()
+}
+
+// lockID returns the permanent, unique, non-zero lock-ordering
+// identifier for this orderedFloatMechMutex.  Zero-initialized
+// instances are atomically assigned an ID on first call.
+//
+// # Input Parameters
+//
+// None.
+//
+// # Return Parameters
+//
+// uint64
+// The returned uint64 contains the ID encapsulated in the
+// orderedFloatMechMutex instance.
+func (om *orderedFloatMechMutex) lockID() uint64 {
+
+	if id := om.id.Load(); id != 0 {
+		return id
+	}
+
+	newID := nextOrderedFloatMechMutexID.Add(1)
+
+	// If om.id = 0 - assign om.id the new value of 'newID'
+	if om.id.CompareAndSwap(0, newID) {
+		return newID
+	}
+
+	return om.id.Load()
+}
+
+```
+
+##### ***orderedFloatMechMutex*** Usage
+
+```go
+// Example: Public Custom Type configured with a orderedFloatMechMutex
+type DecimalFloat struct {
+	mu                     orderedFloatMechMutex // Encapsulates sync.Mutex
+	val                    *big.Float
+	isValid                bool
+	targetFractionalDigits uint
+	prec                   uint
+	mode                   big.RoundingMode
+
+...
+    
+}
+```
+
+
+
+### 9.4 Private Custom Type: ***lockOpsFloatMechMutex***
+
+This private custom type encapsulates low-level methods designed to lock and unlock pairs of ***orderedFloatMechMutex*** objects.
+
+These locking and unlocking operations on ***sync.Mutex*** objects encapsulated by ***orderedFloatMechMutex*** present challenges in that the order of mutex locking and unlocking can lead to deadlocks. The situation is further complicated by the ***go*** garbage collector which can alter pointer addresses. The risk of deadlocks is mitigated by passing ***orderedFloatMechMutex*** objects to private methods on type ***lockOpsFloatMechMutex*** for purposes of locking and unlocking operations. This combination of passing ***orderedFloatMechMutex*** to ***lockOpsFloatMechMutex*** private methods ensures that lower pointer addresses are locked first and that when unlocking the mutex, lower pointer addresses are unlocked last.
+
+##### ***lockOpsFloatMechMutex*** Source Code
+
+```go
+// Source Code File: lockOpsFloatMechMutex_0001000.go
+
+package floatmech
+
+import ePref "github.com/MikeAustin71/errpref/v2"
+
+// lockOpsFloatMechMutex encapsulates methods designed to lock and
+// unlock pairs of orderedFloatMechMutex objects.
+//
+// Type orderedFloatMechMutex is located in source code file
+// orderedFloatMechMutex_0001000.go.
+type lockOpsFloatMechMutex struct{}
+
+// lockOrderedFloatMechMutexPair acquires two orderedFloatMechMutex instances in
+// strictly ascending lockID() order.
+func (lockOps *lockOpsFloatMechMutex) lockOrderedFloatMechMutexPair(a *orderedFloatMechMutex, b *orderedFloatMechMutex) error {
+
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"orderedFloatMechMutex_0002000.go",
+		"lockOpsFloatMechMutex",
+		"lockOrderedFloatMechMutexPair()")
+
+	if lockOps == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"lockOps", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'lockOps' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' is a nil pointer")
+	}
+
+	if a == b {
+
+		a.Lock()
+
+		return nil
+	}
+
+	if a.lockID() < b.lockID() {
+
+		a.Lock()
+
+		b.Lock()
+
+		return nil
+	}
+
+	b.Lock()
+
+	a.Lock()
+
+	return nil
+}
+
+// unlockOrderedFloatMechMutexPair releases two orderedFloatMechMutex instances in
+// the exact reverse order in which lockOrderedFloatMechMutexPair acquired
+// them.
+func (lockOps *lockOpsFloatMechMutex) unlockOrderedFloatMechMutexPair(
+	a *orderedFloatMechMutex, b *orderedFloatMechMutex) error {
+
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"orderedFloatMechMutex_0002000.go",
+		"lockOpsFloatMechMutex",
+		"unlockOrderedFloatMechMutexPair()")
+
+	if lockOps == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"lockOps", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'lockOps' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' is a nil pointer")
+	}
+
+	if a == b {
+
+		a.Unlock()
+
+		return nil
+	}
+
+	if a.lockID() < b.lockID() {
+
+		b.Unlock()
+
+		a.Unlock()
+
+		return nil
+	}
+
+	a.Unlock()
+
+	b.Unlock()
+
+	return nil
+}
+
+```
+
+------
+
+
+
+## 10. Mutex and Locking Conventions
 
 - Every method that reads or mutates the host object acquires the host's `mu` before access and releases it via `defer nst.mu.Unlock()`.
-- **Two-object methods MUST acquire locks in a globally consistent order via the `lockPair()`/`unlockPair()` helpers** (Section 9.1). Hand-rolled lock sequences in two-object methods (locking the host, then the peer) create a lock-ordering deadlock hazard: when two concurrent callers swap the host and peer roles between the same pair of objects (e.g., goroutine A calls `a.CopyIn(b)` while goroutine B calls `b.CopyOut(a)`), each goroutine holds one mutex and waits for the other, producing a permanent deadlock. This defect was observed in the wild in the first concurrency test suite run.
+- **Two-object methods MUST acquire locks in a globally consistent order via the `lockPairNumericSignTypes()`/`unlockPairNumericSignTypes()` helpers** (Section 9.1). Hand-rolled lock sequences in two-object methods (locking the host, then the peer) create a lock-ordering deadlock hazard: when two concurrent callers swap the host and peer roles between the same pair of objects (e.g., goroutine A calls `a.CopyIn(b)` while goroutine B calls `b.CopyOut(a)`), each goroutine holds one mutex and waits for the other, producing a permanent deadlock. This defect was observed in the wild in the first concurrency test suite run.
 - Cross-object copies (`CopyIn`, `CopyOut`, `AreEqual`) lock **both** the host and the peer object while reading/writing member values so neither side ever observes a partially-copied state — but only after the identical-pointer guard (Section 8) has passed.
 - A returned clone is a brand-new object whose mutex is left unlocked and untouched; the caller owns it exclusively.
 - **`Util050` accessors do NOT lock** — they assume the calling public method already holds the host's mutex. This prevents a self-deadlock on the non-reentrant `sync.Mutex`. The calling method's doc comment must document this contract, and the accessor method must document that it assumes the mutex is already locked.
 
-### 9.1 Global Lock-Order Helpers (lockPair / unlockPair)
+### 10.1 Enumeration Type Mutex Lock-Order Helpers (lockPair[Enumeration Name]s / unlockPair[Enumeration Name]s)
 
 Every enumeration container source file (`..._0001000.go`) that contains a two-object public method (`AreEqual`, `CopyIn`, `CopyOut`) MUST declare the following two private helpers, placed after the string array declaration and before the first public method:
 
 ```go
-// lockPair acquires the mutexes of two distinct NumericSignType
-// objects in a globally consistent order so concurrent callers
-// can never deadlock against each other.  The lower-addressed
-// object's mutex is always acquired first, regardless of which
-// object is the host and which is the guest, because a fixed
-// global lock order makes deadlock impossible.
+// lockPairNumericSignTypes acquires the mutexes of two distinct
+// NumericSignType objects in a globally consistent order so
+// concurrent callers can never deadlock against each other.  The
+// lower-addressed object's mutex is always acquired first,
+// regardless of which object is the host and which is the guest,
+// because a fixed global lock order makes deadlock impossible.
 //
 // This helper must only be called when both pointers are
 // non-nil and distinct.  Callers are responsible for verifying
 // those conditions before invoking this function.
-func lockPair(a *NumericSignType, b *NumericSignType) {
+func (nstUtil70 *numericSignTypeUtil070) lockPairNumericSignTypes(
+	a *NumericSignType, b *NumericSignType) error {
 
-    if reflect.ValueOf(a).Pointer() < reflect.ValueOf(b).Pointer() {
-        a.mu.Lock()
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"numericSignType_0007000.go",
+		"numericSignTypeUtil070",
+		"lockPairNumericSignTypes()")
 
-        b.mu.Lock()
+	if nstUtil70 == nil {
 
-        return
-    }
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"nstUtil70", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'nstUtil70' is 'nil'")
+	}
 
-    b.mu.Lock()
+	if a == nil {
 
-    a.mu.Lock()
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' (*NumericSignType) is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' (*NumericSignType) is a nil pointer")
+	}
+
+	err := new(lockOpsFloatMechMutex).lockOrderedFloatMechMutexPair(&a.mu, &b.mu)
+
+	if err != nil {
+
+		return errGenericCfg.GetErrorFromFunctionCall(
+			"lockOpsFloatMechMutex",
+			"lockOrderedFloatMechMutexPair(&a.mu, &b.mu)",
+			"",
+			"",
+			err)
+
+	}
+
+	return nil
 }
 
-// unlockPair releases the mutexes acquired by the lockPair()
-// helper.  Because Go's sync.Mutex is a LIFO stack for deferred
-// unlocks, this function is called via defer from the methods
-// that acquire the locks, guaranteeing both mutexes are
-// released in the reverse order of acquisition.
+// unlockPairNumericSignTypes releases the mutexes acquired by the
+// numericSignTypeUtil070.lockPairNumericSignTypes() helper.  Because
+// Go's sync.Mutex is a LIFO stack for deferred unlocks, this
+// function is called via defer from the methods that acquire the
+// locks, guaranteeing both mutexes are released in the reverse order
+// of acquisition.
 //
 // This helper must only be called after a successful call to
-// lockPair() with the same two object pointers.
-func unlockPair(a *NumericSignType, b *NumericSignType) {
+// numericSignTypeUtil070.lockPairNumericSignTypes() with the same two
+// object pointers.
+func (nstUtil70 *numericSignTypeUtil070) unlockPairNumericSignTypes(
+	a *NumericSignType, b *NumericSignType) error {
 
-    a.mu.Unlock()
+	errGenericCfg := new(ePref.ErrorGenericFactory).NewErrorGenericConfig(
+		"numericSignType_0007000.go",
+		"numericSignTypeUtil070",
+		"unlockPairNumericSignTypes()")
 
-    b.mu.Unlock()
+	if nstUtil70 == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"nstUtil70", "", "", "",
+			"Invalid method pointer receiver",
+			"Error: Pointer receiver 'nstUtil70' is 'nil'")
+	}
+
+	if a == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"a", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'a' (*NumericSignType) is a nil pointer")
+	}
+
+	if b == nil {
+
+		return errGenericCfg.GetErrorInputParameterNilPointer(
+			"b", "", "", "",
+			"Invalid method input parameter",
+			"Error: Input parameter 'b' (*NumericSignType) is a nil pointer")
+	}
+
+	err := new(lockOpsFloatMechMutex).unlockOrderedFloatMechMutexPair(&a.mu, &b.mu)
+
+	if err != nil {
+
+		return errGenericCfg.GetErrorFromFunctionCall(
+			"lockOpsFloatMechMutex",
+			"unlockOrderedFloatMechMutexPair(&a.mu, &b.mu)",
+			"",
+			"",
+			err)
+
+	}
+
+	return nil
 }
+
 ```
 
-Rules:
 
-- The ordering key is the **object address**, obtained via `reflect.ValueOf(pointer).Pointer()`. Direct pointer comparison (`a < b`) is a compile error in Go; the `reflect` package import is required in the main source file.
-- The lower-addressed object's mutex is **always** acquired first. This yields one global lock order shared by every two-object method, making deadlock structurally impossible regardless of which object is the host.
-- `unlockPair()` unlocks in reverse acquisition order. It is always invoked via `defer` immediately after `lockPair()`, so the two defers release both mutexes when the method returns.
-- Callers must perform the nil checks and the identical-pointer guard (Section 8) **before** calling `lockPair()`, because the helpers assume both pointers are non-nil and distinct.
-- The method doc comment of every two-object method must document the lock-order guarantee (see the `AreEqual()` example in Section 8).
 
----
-
-## 10. Private Utility Types
+## 11. Private Utility Types
 
 Internal helpers live in dedicated unexported utility struct types (Section 2). Each utility type:
 
@@ -381,18 +776,21 @@ Internal helpers live in dedicated unexported utility struct types (Section 2). 
 | `...Util040` | Invalidation — `setInvalid<EnumerationType>()` resets an object to the invalid state. |
 | `...Util050` | Accessor — `getSignState()` / `setSignState()`; assumes the host mutex is already locked by the caller. |
 | `...Util060` | Deep copy — `cloneInto(source, dest)` re-validates the source, then performs a plain value copy into the destination. |
+| `...Util070` | Mutex Pairs locking and unlocking operations. `lockPairNumericSignTypes(a, b) unlockPairNumericSignTypes(a,b)` |
 
 ---
 
-## 11. Method Ordering
+## 12. Method Ordering
 
 All methods within a given source code file must be listed **in alphabetical order by method name** (e.g., in `numericSignType_0001000.go`: `AreEqual`, `CloneNoError`, `CloneOnError`, `CopyIn`, `CopyOut`, `GetSignState`, `IsNegative`, `IsPositive`, `IsValidNoError`, `IsValidOnError`, `NewNumericSignTypeFromState`, `NewNumericSignType`, `SetInvalidNumericSign`, `SetNegativeSign`, `SetSignState`, `SetPositiveSign`, `String`).
 
 Note: `NewNumericSignTypeFromState` sorts alphabetically before `NewNumericSignType` because the longer name's differing character (`F` vs `T` after the common prefix) appears earlier in the alphabet.
 
+
+
 ---
 
-## 12. Error Handling Conventions
+## 13. Error Handling Conventions
 
 All public and private methods follow the project error-handling conventions defined in skill **`go-coding-style-error-handling`** using configurations created via ***ePref.ErrorGenericFactory***:
 
@@ -412,9 +810,28 @@ All public and private methods follow the project error-handling conventions def
 - Methods returning `(value, error)` pairs, where the value is a bool or string, return the zero value alongside the non-nil error.
 - Clone/invalid fallback pattern: methods that cannot surface an error (e.g., `CloneNoError`) build a fresh invalid object via the `Util040` invalidation utility and return it in place of the value.
 
+
+
 ---
 
-## 13. Migration Notes: Legacy Value-Type Enums
+## **14. Method Calling Constraints**
+
+*   **NO Public-to-Public Calls**: Public Methods configured on a specific Custom Type **MUST NOT** call other Public Methods on that same Custom Type instance. No exceptions.
+*   **Separation of Concerns**: Custom Types should generally contain either all Public Methods or all Private Methods. If a Public Method needs a helper, put the Private Method in a separate Custom Type source code file. 
+
+
+
+------
+
+## 15. Temporary Files, Scratch Files, Custom Test Files or Custom Directory Structures
+
+If temporary files, scratch files or custom test files or custom directory structures are required, load skill  **`go-coding-style-temporary-files`** and follow the directives.
+
+
+
+------
+
+## 16. Migration Notes: Legacy Value-Type Enums
 
 When refactoring a legacy value-type enum (e.g., the former `NumericSignType` value-enum design) to the new architecture:
 
@@ -427,17 +844,7 @@ When refactoring a legacy value-type enum (e.g., the former `NumericSignType` va
 
 ---
 
-## 14. Verification After Creating, Modifying or Deleting Any Source Code
 
-### `go vet`
-
-Always run `go vet` on any source code file modifications and report any errors in an after-action report to the user.
-
-### `gofmt`
-
-You MUST run `gofmt -w` after creating, modifying or deleting any source code, including test files. Afterward, you MUST run `gofmt -l` on all source code and report any defects in an after-action report to the user.
-
----
 
 ## 15. Test Coverage Expectations
 
@@ -451,7 +858,11 @@ Per skill **`go-coding-test-guidelines`**, all public methods on the container s
 - Clone independence: mutating a clone must not affect the host, and vice versa.
 - Nil-receiver and nil-input error paths for every public method and every private utility method (the utility types are unexported but testable from in-package tests).
 
-### 15.1 Concurrency Test Requirements
+------
+
+
+
+## 16 Concurrency Test Requirements
 
 Every enumeration container must be accompanied by a **dedicated concurrency test file** (e.g., `zzzt_numericSignType_0003000_test.go`) designed to be run under the race detector (`go test -race`). This is the only reliable way to prove the mutex architecture works and to surface lock-ordering defects. Required test scenarios:
 
@@ -466,3 +877,16 @@ Test file layout rules:
 - Concurrency tests must use bounded workloads (fixed goroutine count and iteration count) so they complete quickly under `-race` and fail fast on deadlock via the test timeout.
 - Every `t.Errorf()` call must be followed by `return`, and each test function must end with a trailing `return`, per skill **`go-coding-test-guidelines`**.
 - Concurrency tests should run the full package suite with `-race` during verification; a passing `-race` run is the acceptance criterion for the mutex architecture.
+
+------
+
+
+
+## 17. After Creating, Modifying or Deleting any Source Code Always Follow These Procedures and Run These Commands
+
+Load skill ***go-coding-test-guidelines*** and reference:
+
+###  ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`** 
+
+### ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run Tests
+

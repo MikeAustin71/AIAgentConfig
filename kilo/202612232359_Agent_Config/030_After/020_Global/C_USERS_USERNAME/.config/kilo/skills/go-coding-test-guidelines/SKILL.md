@@ -284,9 +284,124 @@ Keep individual test functions when:
 
 Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
 
+Run this command from the main ***go*** source code directory.
+
+```
+go vet ./...
+```
+
+Report any defects or errors in an after action report to the user.
+
 ### **`gofmt`**
+
+#### **`gofmt -w`**
 
 You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
 
-Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user. 
+Run this command from the main ***go*** source code directory:
+
+```bash
+gofmt -w .
+```
+
+Report any defects or errors in an after action report to the user.
+
+#### **`gofmt -l`**
+
+After running **`gofmt -w`**, you MUST run **`gofmt -l`** on all source code.
+
+Run this command from the main ***go*** source code directory:
+
+```bash
+gofmt -l .
+```
+
+Report any defects or errors in an after action report to the user. 
+
+
+
+## 7. After Creating, Modifying or Deleting any Source Code Always Run Tests
+
+### Phase-1 Test Execution WITHOUT Code Coverage
+
+#### Overview
+
+The following command line command execution will generate test results in the main go source code directory which are stored in the text file, `zzzzz_tests.txt`.
+
+This file is NOT committed to the source code repository. It does, however, provide a record success or failure by individual test.
+
+Run **`go test`** commands in main go source code directory.
+
+#### Windows Command Without Coverage
+  `go test -v > zzzzz_tests.txt`
+
+
+
+### Phase-2 Specialized Test Execution 
+
+#### 1. Verify no struct containing ***orderedFloatMechMutex*** or ***sync.Mutex*** is ever copied by value. Run this command from the main ***go*** source code directory:
+
+```bash
+go vet ./...
+```
+
+
+
+#### 2. Run with the race detector, bypassing test cache, repeated 10x, with a tight timeout
+
+```bash
+go test -race -count=10 -timeout=30s .
+```
+
+
+
+#### 3. Stress across different GOMAXPROCS thread counts
+
+Run these 4 commands separately from the main ***go*** source code directory.
+
+##### Command No 1
+
+```bash
+go test -race -cpu=1 -count=3 -timeout=60s .
+```
+
+##### Command No 2
+
+go test -race -cpu=2 -count=3 -timeout=60s .
+
+##### Command No 3
+
+go test -race -cpu=4 -count=3 -timeout=60s .
+
+##### Command No. 4
+
+go test -race -cpu=8 -count=3 -timeout=60s .
+
+#### 4. NumericSignType Tests
+
+##### Deadlock Test
+
+```go
+go test -race -run '^TestNumericSignType_PairPoolNoDeadlockOrRace'
+```
+
+
+
+##### Initial Race Test
+
+```bash
+go test -race -run '^TestNumericSignType_(CopyInABBA|CopyOutABBA|MixedCopyABBA|SelfCopyConcurrent)$' -count=1 -timeout=180s
+```
+
+Once successful, increase the repetition count. See below...
+
+
+
+##### Repeated Race Test
+
+```bash
+go test -race -run '^TestNumericSignType_(CopyInABBA|CopyOutABBA|MixedCopyABBA|SelfCopyConcurrent)$' -count=10 -timeout=600s
+```
+
+
 

@@ -295,14 +295,10 @@ using configurations created via ***ErrorGenericFactory*** identified as
 
 
 
-## 6. After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`**
+## 6. After Creating, Modifying or Deleting any Source Code Always Follow These Procedures and Run These Commands
 
-### **`go vet`**
+Load skill ***go-coding-test-guidelines*** and reference:
 
-Always run **go vet** on any source code file modifications and report any errors in an after action report to the user. 
+###  ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run **`go vet` and ** **`gofmt`** 
 
-### **`gofmt`**
-
-You MUST run **`gofmt -w`** after creating, modifying or deleting any source code. This includes test files.
-
-Afterward, you MUST run **`gofmt -l`** on all source code and report any defects in an after action report to the user. 
+### ***go-coding-test-guidelines*** - After Creating, Modifying or Deleting any Source Code Always Run Tests
